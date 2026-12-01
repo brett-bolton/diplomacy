@@ -7,6 +7,7 @@ import { Board } from "@/map/Board"
 import { ChecklistBanner } from "@/ui/ChecklistBanner"
 import { GmPanel } from "@/ui/GmPanel"
 import { HistoryView } from "@/ui/HistoryView"
+import { LastTurnCard } from "@/ui/LastTurnCard"
 import { useGame } from "@/ui/hooks"
 import { Card } from "@/ui/kit"
 import { OrdersPanel } from "@/ui/OrdersPanel"
@@ -82,7 +83,12 @@ function GamePage() {
           </Link>
         ) : null}
 
-        {current !== "history" ? <ChecklistBanner view={view} code={code} onChanged={refresh} /> : null}
+        {current !== "history" ? (
+          <>
+            <ChecklistBanner view={view} code={code} onChanged={refresh} />
+            <LastTurnCard view={view} onShowHistory={() => setTab("history")} />
+          </>
+        ) : null}
 
         {current === "orders" ? <OrdersPanel key={view.phase.id} view={view} code={code} onChanged={refresh} /> : null}
         {current === "board" ? (

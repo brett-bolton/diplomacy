@@ -8,6 +8,7 @@ import { and, asc, eq } from "drizzle-orm"
 import { adjustmentDelta, supplyCenterCounts } from "@/engine/adjudicate/adjust"
 import { checklist, type ChecklistStep } from "@/engine/checklist"
 import { checkCustomPosition, type CustomPosition } from "@/engine/custom"
+import { turnSummary, type TurnSummary } from "@/engine/summary"
 import type { AdjustmentOrder, MovementOrder, RetreatOrder } from "@/engine/orders"
 import { validateAdjustmentOrders, validateMovementOrder, validateRetreatOrder } from "@/engine/orders/legal"
 import {
@@ -76,6 +77,8 @@ export interface CreateGameInput {
   playerCount: number
   participants: NewParticipant[]
   custom?: CustomPosition
+  /** Board features (the "Update the board" checklist). Default: on. */
+  physicalBoard?: boolean
 }
 
 export async function createGame(db: Db, input: CreateGameInput): Promise<{ code: string; creatorToken: string }> {
@@ -123,6 +126,7 @@ export async function createGame(db: Db, input: CreateGameInput): Promise<{ code
       name,
       playerCount: input.playerCount,
       startKind: input.custom ? "custom" : "standard",
+      physicalBoard: input.physicalBoard ?? true,
       creatorTokenHash: hashToken(creatorToken),
     })
     await tx.insert(participants).values(
@@ -197,7 +201,16 @@ export interface PowerStatus {
 }
 
 export interface GameView {
-  game: { code: string; name: string; playerCount: number; status: string; startKind: string; result: GameState["result"] | null }
+  game: {
+    code: string
+    name: string
+    playerCount: number
+    status: string
+    startKind: string
+    /** Board features on: show the checklist. Off: show the last-turn summary instead. */
+    physicalBoard: boolean
+    result: GameState["result"] | null
+  }
   me: {
     creator: boolean
     participantId: string | null
@@ -222,8 +235,10 @@ export interface GameView {
   powers: PowerStatus[]
   /** The caller's own order sets for the current phase (never anyone else's). */
   myOrders: { power: Power; status: "draft" | "submitted"; orders: AnyOrder[] }[]
-  /** Checklist for the most recently adjudicated phase, until the board is marked updated. */
+  /** Board features on: checklist for the latest turn, until the board is marked updated. */
   checklist: { phaseId: number; label: string; steps: ChecklistStep[]; ticks: number[]; synced: boolean } | null
+  /** Board features off: what changed in the latest turn. */
+  lastTurn: { label: string; summary: TurnSummary } | null
 }
 
 export async function getView(db: Db, code: string, creds: Credentials): Promise<GameView> {
@@ -265,18 +280,20 @@ export async function getView(db: Db, code: string, creds: Credentials): Promise
       .filter((s) => myPowers.includes(s.power as Power))
       .map((s) => ({ power: s.power as Power, status: s.status, orders: s.orders as AnyOrder[] }))
 
-    // Checklist for the latest adjudicated phase.
+    // The latest turn, as a checklist (board features on) or a summary (off).
     let list: GameView["checklist"] = null
-    const [last] = await tx
-      .select()
-      .from(phases)
-      .where(and(eq(phases.gameId, game.id), eq(phases.status, "adjudicated")))
-      .orderBy(asc(phases.seq))
-      .then((rows) => rows.slice(-1))
-    if (last && !last.boardSyncedAt) {
-      const steps = await checklistForGame(tx, game, last)
-      list = { phaseId: last.id, label: phaseLabel(last.state as GameState), steps, ticks: last.checklistTicks, synced: false }
-      if (list.steps.length === 0) list = null
+    let lastTurn: GameView["lastTurn"] = null
+    const turn = await latestTurn(tx, game)
+    if (turn.length) {
+      const last = turn[turn.length - 1]
+      const label = phaseLabel(turn[0].state as GameState)
+      const records = turn.map((r) => r.record as PhaseRecord)
+      if (!game.physicalBoard) {
+        lastTurn = { label, summary: turnSummary(records) }
+      } else if (!last.boardSyncedAt) {
+        const steps = records.flatMap((r) => checklist(r))
+        if (steps.length) list = { phaseId: last.id, label, steps, ticks: last.checklistTicks, synced: false }
+      }
     }
 
     return {
@@ -286,6 +303,7 @@ export async function getView(db: Db, code: string, creds: Credentials): Promise
         playerCount: game.playerCount,
         status: game.status,
         startKind: game.startKind,
+        physicalBoard: game.physicalBoard,
         result: (game.result as GameState["result"]) ?? null,
       },
       me: {
@@ -319,27 +337,28 @@ export async function getView(db: Db, code: string, creds: Credentials): Promise
       powers,
       myOrders,
       checklist: list,
+      lastTurn,
     }
   })
 }
 
 /**
- * Checklist steps for an adjudicated phase. Auto-resolved phases that follow it
- * (e.g. a Winter with only civil-disorder removals) are folded in.
+ * The latest turn: the last phase that took orders plus any phases resolved
+ * automatically right after it (e.g. a retreat with nowhere to go, or a Winter
+ * with only civil-disorder removals). Empty before the first adjudication.
  */
-async function checklistForGame(tx: Tx, game: GameRow, phase: PhaseRow): Promise<ChecklistStep[]> {
-  const later = await tx
+async function latestTurn(tx: Tx, game: GameRow): Promise<PhaseRow[]> {
+  const rows = await tx
     .select()
     .from(phases)
     .where(and(eq(phases.gameId, game.id), eq(phases.status, "adjudicated")))
     .orderBy(asc(phases.seq))
-  const steps: ChecklistStep[] = []
-  // Include the phase itself plus any auto phases immediately before it that weren't synced.
-  for (const row of later.filter((r) => r.seq <= phase.seq).reverse()) {
-    if (row.id !== phase.id && (row.trigger !== "auto" || row.boardSyncedAt)) break
-    steps.unshift(...checklist(row.record as PhaseRecord))
+  const turn: PhaseRow[] = []
+  for (let i = rows.length - 1; i >= 0; i--) {
+    turn.unshift(rows[i])
+    if (rows[i].trigger !== "auto") break
   }
-  return steps
+  return turn
 }
 
 // ---------------------------------------------------------------------------
@@ -587,19 +606,30 @@ export async function tickChecklist(db: Db, code: string, creds: Credentials, ph
     const game = await loadGame(tx, code)
     const me = await identify(tx, game, creds)
     if (!me.participant && !me.creator) fail(403, "Join the game first.")
+    if (!game.physicalBoard) fail(409, "Board features are off for this game.")
     const [row] = await tx.select().from(phases).where(and(eq(phases.id, phaseId), eq(phases.gameId, game.id))).for("update")
     if (!row || row.status !== "adjudicated") fail(404, "No checklist for that phase.")
     if ("synced" in change) {
-      await tx.update(phases).set({ boardSyncedAt: now() }).where(eq(phases.id, phaseId))
-      // Earlier auto phases folded into this checklist are synced too.
-      const earlier = await tx.select().from(phases).where(and(eq(phases.gameId, game.id), eq(phases.trigger, "auto")))
-      for (const e of earlier) if (e.seq < row.seq && !e.boardSyncedAt) await tx.update(phases).set({ boardSyncedAt: now() }).where(eq(phases.id, e.id))
+      // The board now matches this phase, so it matches every phase before it too.
+      const rows = await tx.select().from(phases).where(and(eq(phases.gameId, game.id), eq(phases.status, "adjudicated")))
+      for (const r of rows) if (r.seq <= row.seq && !r.boardSyncedAt) await tx.update(phases).set({ boardSyncedAt: now() }).where(eq(phases.id, r.id))
       return
     }
     const ticks = new Set(row.checklistTicks)
     if (change.done) ticks.add(change.index)
     else ticks.delete(change.index)
     await tx.update(phases).set({ checklistTicks: [...ticks].sort((a, b) => a - b) }).where(eq(phases.id, phaseId))
+  })
+}
+
+/** Creator or game master: turn board features (the checklist) on or off. */
+export async function setPhysicalBoard(db: Db, code: string, creds: Credentials, on: boolean) {
+  await db.transaction(async (tx) => {
+    const game = await loadGame(tx, code)
+    const me = await identify(tx, game, creds)
+    if (!me.creator && !me.participant?.isGameMaster) fail(403, "Only the game creator or game master can change this.")
+    if (typeof on !== "boolean") fail(400, "Choose on or off.")
+    await tx.update(games).set({ physicalBoard: on }).where(eq(games.id, game.id))
   })
 }
 

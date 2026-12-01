@@ -3,6 +3,7 @@
 import { useState } from "react"
 import type { GameView } from "@/server/games"
 import { api } from "./api"
+import { BoardSetting } from "./BoardSetting"
 import { formatClock, useCountdown } from "./hooks"
 import { Button, Card, ErrorText } from "./kit"
 import { powerName } from "./text"
@@ -107,6 +108,8 @@ export function GmPanel({ view, code, serverNow, onChanged }: { view: GameView; 
           ))}
         </ul>
       </Card>
+
+      <BoardSetting view={view} code={code} onChanged={onChanged} />
     </div>
   )
 }

@@ -97,7 +97,7 @@ export function checklist(record: PhaseRecord): ChecklistStep[] {
   }
 
   for (const c of record.captured ?? []) {
-    steps.push({ kind: "marker", province: c.province, power: c.to, text: `Place a ${ADJ[c.to]} marker on ${abbr(c.province)}` })
+    steps.push({ kind: "marker", province: c.province, power: c.to, text: `Place ${/^[AEIOU]/.test(ADJ[c.to]) ? "an" : "a"} ${ADJ[c.to]} marker on ${abbr(c.province)}` })
   }
   return steps
 }

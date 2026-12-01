@@ -13,6 +13,7 @@ Pure, deterministic TypeScript. No I/O. Everything the app shows about the rules
 | `adjudicate/adjust.ts` | Supply-center ownership, builds, disbands, civil disorder |
 | `phase.ts` | Game state and phase machine (Spring → retreats → Fall → retreats → Winter) |
 | `checklist.ts` | What to change on the physical board after each phase |
+| `summary.ts` | What changed in the last turn, for games played without a physical board |
 | `custom.ts` | Checks for a position entered by hand ("start from a custom position") |
 
 ## Rules source and option choices

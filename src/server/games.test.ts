@@ -15,6 +15,7 @@ import {
   issueJoinToken,
   joinGame,
   recordDraw,
+  setPhysicalBoard,
   saveDraft,
   setTimer,
   submitOrders,
@@ -275,7 +276,116 @@ describe("physical moves checklist", () => {
     await tickChecklist(db, code, phones.Italy, v.checklist!.phaseId, { synced: true })
     expect((await getView(db, code, phones.France)).checklist).toBeNull()
   })
+
+  it("keeps the moves when an automatic retreat phase follows them", async () => {
+    // England takes Heligoland Bight; the German fleet there has nowhere to retreat,
+    // so the retreat phase resolves itself and Fall opens straight away.
+    const { code, phones } = await hemmedInFleet()
+    await saveDraft(db, code, phones.England, "ENG", [
+      { kind: "move", unit: "nth", to: { province: "hel" } },
+      { kind: "support-move", unit: "den", from: "nth", to: "hel" },
+    ])
+    for (const n of ["England", "Germany", "France"]) await submitOrders(db, code, phones[n], n)
+    const fall = await getView(db, code, phones.England)
+    expect(fall.phase.label).toBe("Fall 1901 · Orders")
+    expect(fall.checklist?.steps.map((s) => s.text)).toEqual([
+      "Dislodged: set Germany's F Hel beside Hel until retreats",
+      "Move F Nth → Hel",
+      "Remove Germany's F Hel (disbanded)",
+    ])
+    await tickChecklist(db, code, phones.Germany, fall.checklist!.phaseId, { synced: true })
+    expect((await getView(db, code, phones.France)).checklist).toBeNull()
+  })
 })
+
+describe("board features on/off", () => {
+  async function playHemmedIn(opts: { physicalBoard?: boolean } = {}) {
+    const game = await hemmedInFleet(opts)
+    const { code, phones } = game
+    await saveDraft(db, code, phones.England, "ENG", [
+      { kind: "move", unit: "nth", to: { province: "hel" } },
+      { kind: "support-move", unit: "den", from: "nth", to: "hel" },
+    ])
+    for (const n of ["England", "Germany", "France"]) await submitOrders(db, code, phones[n], n)
+    return game
+  }
+
+  it("are on by default, with no summary", async () => {
+    const { code, phones } = await playHemmedIn()
+    const v = await getView(db, code, phones.France)
+    expect(v.game.physicalBoard).toBe(true)
+    expect(v.checklist).not.toBeNull()
+    expect(v.lastTurn).toBeNull()
+  })
+
+  it("off: shows what changed instead of the checklist, and refuses checklist ticks", async () => {
+    const { code, phones } = await playHemmedIn({ physicalBoard: false })
+    const v = await getView(db, code, phones.France)
+    expect(v.game.physicalBoard).toBe(false)
+    expect(v.checklist).toBeNull()
+    expect(v.lastTurn?.label).toBe("Spring 1901 · Orders")
+    expect(v.lastTurn?.summary.items.map((i) => i.text)).toEqual(["F Nth → Hel", "F Hel dislodged by F Nth", "F Hel disbanded (nowhere to retreat)"])
+    const phaseId = (await getHistory(db, code, phones.France)).find((h) => h.record)!.id
+    await expectError(tickChecklist(db, code, phones.France, phaseId, { index: 0, done: true }), 409, /Board features are off/)
+  })
+
+  it("has no summary before the first turn is played", async () => {
+    const { code, phones } = await hemmedInFleet({ physicalBoard: false })
+    expect((await getView(db, code, phones.France)).lastTurn).toBeNull()
+  })
+
+  it("can be switched by the creator or game master, not by other players", async () => {
+    const { code, creator, phones } = await playHemmedIn()
+    // Austria (seat 0) is the game master.
+    await expectError(setPhysicalBoard(db, code, phones.France, false), 403)
+    await expectError(setPhysicalBoard(db, code, {}, false), 403)
+    await setPhysicalBoard(db, code, phones.Austria, false)
+    let v = await getView(db, code, phones.France)
+    expect(v.game.physicalBoard).toBe(false)
+    expect(v.checklist).toBeNull()
+    expect(v.lastTurn?.summary.items).toHaveLength(3)
+    // Back on: the unfinished checklist for the latest turn returns.
+    await setPhysicalBoard(db, code, creator, true)
+    v = await getView(db, code, phones.France)
+    expect(v.checklist?.steps).toHaveLength(3)
+    expect(v.lastTurn).toBeNull()
+  })
+})
+
+/**
+ * 7-player game from a custom Spring 1901 position: a German fleet in Heligoland
+ * Bight with every neighbour but the North Sea occupied, and an English fleet
+ * in the North Sea ready to attack it with support from Denmark.
+ */
+async function hemmedInFleet(opts: { physicalBoard?: boolean } = {}) {
+  const parts = SEVEN.map((name, seat) => ({ name, seat, isGameMaster: seat === 0 }))
+  const { code, creatorToken } = await createGame(db, {
+    name: "Hemmed in",
+    playerCount: 7,
+    participants: parts,
+    ...opts,
+    custom: {
+      year: 1901,
+      season: "spring",
+      units: [
+        { power: "ENG", type: "F", location: { province: "nth" } },
+        { power: "ENG", type: "F", location: { province: "den" } },
+        { power: "GER", type: "F", location: { province: "hel" } },
+        { power: "GER", type: "A", location: { province: "kie" } },
+        { power: "FRA", type: "A", location: { province: "hol" } },
+      ],
+      owners: { lon: "ENG", den: "ENG", kie: "GER", ber: "GER", hol: "FRA" },
+    },
+  })
+  const creator: Credentials = { creatorToken }
+  const view = await getView(db, code, creator)
+  const phones: Record<string, Credentials> = {}
+  for (const p of view.participants) {
+    const token = await issueJoinToken(db, code, creator, p.id, false)
+    phones[p.name] = { deviceToken: (await joinGame(db, code, token)).deviceToken }
+  }
+  return { code, creator, phones }
+}
 
 describe("draws", () => {
   it("lets the creator record a draw and ends the game", async () => {

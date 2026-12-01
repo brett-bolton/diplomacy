@@ -5,6 +5,7 @@ import { useParams } from "next/navigation"
 import QRCode from "qrcode"
 import { Suspense, useState } from "react"
 import { api } from "@/ui/api"
+import { BoardSetting } from "@/ui/BoardSetting"
 import { useGame } from "@/ui/hooks"
 import { Button, Card, ErrorText, Pill, Sheet } from "@/ui/kit"
 import { powerName } from "@/ui/text"
@@ -86,7 +87,7 @@ function AdminPage() {
 
       <Card className="space-y-2 p-4">
         <h2 className="font-semibold">Table view</h2>
-        <p className="text-sm text-text-2">A read-only board with the timer and center counts, for a TV or laptop at the table.</p>
+        <p className="text-sm text-text-2">A read-only map with the timer and center counts, for a TV or laptop everyone can see.</p>
         <p className="break-all font-mono text-xs text-text-3">{tvUrl}</p>
         <div className="flex gap-2">
           <Link href={`/g/${view.game.code}/tv`} target="_blank" className="flex-1">
@@ -97,6 +98,8 @@ function AdminPage() {
           </Link>
         </div>
       </Card>
+
+      <BoardSetting view={view} code={code} onChanged={refresh} />
 
       {view.game.status === "active" ? (
         <Card className="space-y-2 p-4">
