@@ -40,4 +40,5 @@ export const api = {
   tick: (code: string, phaseId: number, index: number, done: boolean) => call("POST", `${g(code)}/checklist`, { phaseId, index, done }),
   synced: (code: string, phaseId: number) => call("POST", `${g(code)}/checklist`, { phaseId, synced: true }),
   draw: (code: string) => call("POST", `${g(code)}/draw`),
+  setPhysicalBoard: (code: string, on: boolean) => call("POST", `${g(code)}/settings`, { physicalBoard: on }),
 }

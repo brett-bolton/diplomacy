@@ -1,12 +1,13 @@
 # Diplomacy companion
 
-A phone-first companion app for playing the physical *Diplomacy* board game at the table.
+A phone-first companion app for playing *Diplomacy* at the table, with or without the physical board.
 
 - Players submit orders privately from their phones (join by QR code, no install).
 - Orders are built from lists of legal options and locked in with a 2-step submit.
 - An optional turn timer is run by the game master.
 - Orders are adjudicated per the 5th edition (2008) rulebook, verified against the DATC test suite, with a plain-English explanation for every result.
 - Every phase is stored, so the group can step back through the game on the map.
+- Board features are a per-game setting. On: after each turn the app lists what to change on the physical board, in an order that never puts two pieces in one space. Off: the map in the app is the board, and everyone sees a summary of what changed. The creator or game master can switch it at any time.
 
 Not affiliated with Hasbro or Avalon Hill. *Diplomacy* is a trademark of Hasbro, Inc.
 

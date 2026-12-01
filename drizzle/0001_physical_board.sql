@@ -1,0 +1,1 @@
+ALTER TABLE "games" ADD COLUMN "physical_board" boolean DEFAULT true NOT NULL;

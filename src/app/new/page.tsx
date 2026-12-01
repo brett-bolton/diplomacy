@@ -8,6 +8,7 @@ import { POWERS, type Coast, type Power, type ProvinceId, type Unit, type UnitTy
 import { VARIANTS } from "@/engine/variants"
 import type { NewParticipant } from "@/server/games"
 import { api } from "@/ui/api"
+import { BOARD_OFF_HINT, BOARD_ON_HINT } from "@/ui/BoardSetting"
 import { Button, Card, ErrorText, Pill } from "@/ui/kit"
 import { placeName, powerName, unitLabel } from "@/ui/text"
 
@@ -33,6 +34,7 @@ export default function NewGame() {
   const [gmSeat, setGmSeat] = useState(0)
   const [gmName, setGmName] = useState("")
   const [start, setStart] = useState<"standard" | "custom">("standard")
+  const [physicalBoard, setPhysicalBoard] = useState(true)
   const [custom, setCustom] = useState<CustomPosition>(standardPosition)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -71,6 +73,7 @@ export default function NewGame() {
         playerCount: count,
         participants,
         custom: start === "custom" ? custom : undefined,
+        physicalBoard,
       })
       router.push(`/g/${code}/admin`)
     } catch (e) {
@@ -168,6 +171,23 @@ export default function NewGame() {
       </Card>
 
       <Card className="space-y-3 p-4">
+        <span className="text-sm font-medium">Physical board</span>
+        <div className="grid grid-cols-2 gap-2">
+          {([true, false] as const).map((b) => (
+            <button
+              key={String(b)}
+              onClick={() => setPhysicalBoard(b)}
+              aria-pressed={physicalBoard === b}
+              className={`min-h-11 rounded-xl border text-[15px] ${physicalBoard === b ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}
+            >
+              {b ? "Playing on a board" : "App only"}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-text-3">{physicalBoard ? BOARD_ON_HINT : BOARD_OFF_HINT} You can change this later.</p>
+      </Card>
+
+      <Card className="space-y-3 p-4">
         <span className="text-sm font-medium">Starting position</span>
         <div className="grid grid-cols-2 gap-2">
           {(["standard", "custom"] as const).map((s) => (
@@ -210,7 +230,7 @@ function CustomEditor({ value, onChange, errors, warnings }: { value: CustomPosi
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-text-2">Copy the board as it stands right now. Start from the standard setup and change what&apos;s different.</p>
+      <p className="text-sm text-text-2">Enter the position as it stands right now. Start from the standard setup and change what&apos;s different.</p>
       <div className="grid grid-cols-2 gap-2">
         <label>
           <span className="text-sm text-text-2">Year</span>

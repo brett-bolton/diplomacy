@@ -116,6 +116,13 @@ describe("physical moves checklist", () => {
     expect(checklist(stored).map((s) => s.text)).toEqual(expected)
   })
 
+  it("says \"an\" before Austrian, English and Italian markers", () => {
+    let g = newGame(7)
+    g = resolvePhase(g, new Map([["ENG", [{ kind: "move", unit: "edi", to: { province: "nwg" } }]]])).state
+    const fall = resolvePhase(g, new Map([["ENG", [{ kind: "move", unit: "nwg", to: { province: "nwy" } }]]]))
+    expect(checklist(fall.records[0]).map((s) => s.text)).toContain("Place an English marker on Nwy")
+  })
+
   it("never lists marker steps after Spring", () => {
     const r = resolvePhase(newGame(7), new Map([["FRA", [{ kind: "move", unit: "par", to: { province: "bur" } }]]]))
     expect(checklist(r.records[0]).some((s) => s.kind === "marker")).toBe(false)

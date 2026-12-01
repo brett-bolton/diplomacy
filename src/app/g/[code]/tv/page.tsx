@@ -4,11 +4,12 @@ import { useParams } from "next/navigation"
 import { Suspense, useCallback } from "react"
 import { Board } from "@/map/Board"
 import { ChecklistBanner } from "@/ui/ChecklistBanner"
+import { LastTurnCard } from "@/ui/LastTurnCard"
 import { useGame } from "@/ui/hooks"
 import { Card } from "@/ui/kit"
 import { PhaseHeader } from "@/ui/StatusBar"
 
-/** Read-only table / TV view: board, timer, centers, checklist. */
+/** Read-only table / TV view: map, timer, centers, and the checklist or last-turn summary. */
 function TvPage() {
   const { code } = useParams<{ code: string }>()
   const { view, error, refresh, serverNow } = useGame(code)
@@ -24,6 +25,7 @@ function TvPage() {
           <PhaseHeader view={view} serverNow={serverNow} onExpire={onExpire} />
         </Card>
         <ChecklistBanner view={view} code={code} onChanged={refresh} />
+        <LastTurnCard view={view} />
       </div>
     </main>
   )
