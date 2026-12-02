@@ -1,9 +1,10 @@
 "use client"
 
 import { useCallback, useMemo, useRef, useState } from "react"
-import { buildSites } from "@/engine/adjudicate/adjust"
+import { adjustmentDelta, buildSites } from "@/engine/adjudicate/adjust"
 import { PROVINCES, isValidUnitLocation } from "@/engine/map/standard"
 import type { AdjustmentOrder, MovementOrder, RetreatOrder } from "@/engine/orders"
+import type { GameState } from "@/engine/phase"
 import { legalOrderOptions, type UnitOrderOptions } from "@/engine/orders/legal"
 import { locKey, type Coast, type Location, type Power, type ProvinceId, type Unit } from "@/engine/types"
 import type { DrawnOrder } from "@/map/Board"
@@ -11,7 +12,7 @@ import { Board } from "@/map/Board"
 import type { GameView } from "@/server/games"
 import { api } from "./api"
 import { Button, Card, Choice, ErrorText, Pill, Sheet } from "./kit"
-import { abbr, newRequestId, orderNotation, orderPlain, placeName, powerName, unitLabel, unitName, type AnyOrder } from "./text"
+import { abbr, newRequestId, orderNotation, orderPlain, placeName, placeWithAbbr, powerName, unitLabel, unitLabelFull, unitName, type AnyOrder } from "./text"
 
 type Drafts = Record<string, AnyOrder[]>
 
@@ -146,9 +147,9 @@ export function OrdersPanel({ view, code, onChanged }: { view: GameView; code: s
       {state.phase === "movement" ? (
         <MovementEditor key={power} view={view} power={power} orders={(drafts[power] ?? []) as MovementOrder[]} onChange={(o) => setPowerOrders(power, o)} />
       ) : state.phase === "retreat" ? (
-        <RetreatEditor key={power} view={view} power={power} orders={(drafts[power] ?? []) as RetreatOrder[]} onChange={(o) => setPowerOrders(power, o)} />
+        <RetreatEditor key={power} state={state} power={power} orders={(drafts[power] ?? []) as RetreatOrder[]} onChange={(o) => setPowerOrders(power, o)} />
       ) : (
-        <AdjustmentEditor key={power} view={view} power={power} orders={(drafts[power] ?? []) as AdjustmentOrder[]} onChange={(o) => setPowerOrders(power, o)} />
+        <AdjustmentEditor key={power} state={state} power={power} orders={(drafts[power] ?? []) as AdjustmentOrder[]} onChange={(o) => setPowerOrders(power, o)} />
       )}
 
       <div className="flex items-center justify-between gap-3 pt-1">
@@ -341,14 +342,12 @@ function MovementEditor({ view, power, orders, onChange }: { view: GameView; pow
               className={`flex min-h-14 w-full items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-left transition-colors ${
                 o ? "border-success bg-success-soft" : "border-line bg-surface hover:bg-surface-2"
               }`}
-              aria-label={`${unitLabel(u)}: ${o ? orderPlain(o, units) : "not set, will hold"}`}
+              aria-label={`${unitLabelFull(u)}: ${o ? orderPlain(o, units) : "not set, will hold"}`}
             >
               <span className="min-w-0">
-                <span className="block font-medium">{unitLabel(u)}</span>
-                <span className={`block truncate text-sm ${o ? "font-medium text-success" : "text-text-2"}`}>
-                  {o ? orderPlain(o, units) : "Not set — will hold"}
-                </span>
-                {!o ? <span className="block truncate text-xs text-text-3">Can reach: {reachText(opt)}</span> : null}
+                <span className="block font-medium">{unitLabelFull(u)}</span>
+                <span className={`block text-sm ${o ? "font-medium text-success" : "text-text-2"}`}>{o ? orderPlain(o, units) : "Not set — will hold"}</span>
+                {!o ? <span className="block text-xs text-text-3">Can reach: {reachText(opt, true)}</span> : null}
               </span>
               <span className={o ? "text-lg text-success" : "text-text-3"} aria-hidden>
                 {o ? "✓" : "›"}
@@ -375,8 +374,9 @@ function MovementEditor({ view, power, orders, onChange }: { view: GameView; pow
   )
 }
 
-export function reachText(opt: UnitOrderOptions): string {
-  const names = [...new Set(opt.moves.map((m) => abbr(m.to.province)))]
+/** Where a unit can move: shorthand ("Bur, Pic") or, with `full`, "Burgundy (Bur), Picardy (Pic)". */
+export function reachText(opt: UnitOrderOptions, full = false): string {
+  const names = [...new Set(opt.moves.map((m) => (full ? placeWithAbbr(m.to.province) : abbr(m.to.province))))]
   return names.length ? names.join(", ") : "nowhere"
 }
 
@@ -566,22 +566,41 @@ export function toDrawn(o: AnyOrder, power: Power, units: Unit[], success = true
 // ---------------------------------------------------------------------------
 // Retreats
 
-function RetreatEditor({ view, power, orders, onChange }: { view: GameView; power: Power; orders: RetreatOrder[]; onChange: (o: RetreatOrder[]) => void }) {
-  const state = view.state
+/**
+ * Retreat choices for one power's dislodged units. With `showMap` off (the
+ * sandbox, which draws one map for every power) only the choices are shown.
+ */
+export function RetreatEditor({
+  state,
+  power,
+  orders,
+  onChange,
+  showMap = true,
+}: {
+  state: GameState
+  power: Power
+  orders: RetreatOrder[]
+  onChange: (o: RetreatOrder[]) => void
+  showMap?: boolean
+}) {
   const mine = state.dislodged.filter((d) => d.unit.power === power)
   const set = (o: RetreatOrder) => onChange([...orders.filter((x) => x.unit !== o.unit), o])
   return (
     <div className="space-y-3">
-      <Card className="overflow-hidden">
-        <Board
-          units={state.units}
-          owners={state.owners}
-          dislodged={state.dislodged.map((d) => d.unit)}
-          orders={orders.filter((o) => o.kind === "retreat").map((o) => toDrawn(o, power, mine.map((d) => d.unit)))}
-          highlight={{ targets: mine.flatMap((d) => d.retreatOptions.map(locKey)) }}
-        />
-      </Card>
-      <h2 className="text-base font-semibold">Units that must retreat</h2>
+      {showMap ? (
+        <>
+          <Card className="overflow-hidden">
+            <Board
+              units={state.units}
+              owners={state.owners}
+              dislodged={state.dislodged.map((d) => d.unit)}
+              orders={orders.filter((o) => o.kind === "retreat").map((o) => toDrawn(o, power, mine.map((d) => d.unit)))}
+              highlight={{ targets: mine.flatMap((d) => d.retreatOptions.map(locKey)) }}
+            />
+          </Card>
+          <h2 className="text-base font-semibold">Units that must retreat</h2>
+        </>
+      ) : null}
       {mine.map((d) => {
         const here = d.unit.location.province
         const o = orders.find((x) => x.unit === here)
@@ -618,7 +637,7 @@ function RetreatEditor({ view, power, orders, onChange }: { view: GameView; powe
           </Card>
         )
       })}
-      <p className="text-xs text-text-3">If two units retreat to the same place, both are disbanded.</p>
+      {showMap ? <p className="text-xs text-text-3">If two units retreat to the same place, both are disbanded.</p> : null}
     </div>
   )
 }
@@ -626,10 +645,28 @@ function RetreatEditor({ view, power, orders, onChange }: { view: GameView; powe
 // ---------------------------------------------------------------------------
 // Winter builds and disbands
 
-function AdjustmentEditor({ view, power, orders, onChange }: { view: GameView; power: Power; orders: AdjustmentOrder[]; onChange: (o: AdjustmentOrder[]) => void }) {
-  const state = view.state
+/**
+ * Winter builds or disbands for one power. `who` names the power for the
+ * sandbox ("England may build 1 unit"); without it the text speaks to the
+ * player ("You may build 1 unit"). With `showMap` off, the sandbox draws the map.
+ */
+export function AdjustmentEditor({
+  state,
+  power,
+  orders,
+  onChange,
+  showMap = true,
+  who,
+}: {
+  state: GameState
+  power: Power
+  orders: AdjustmentOrder[]
+  onChange: (o: AdjustmentOrder[]) => void
+  showMap?: boolean
+  who?: string
+}) {
   const owners = useMemo(() => new Map(Object.entries(state.owners)) as Map<ProvinceId, Power>, [state.owners])
-  const delta = view.powers.find((p) => p.power === power)?.adjustment ?? 0
+  const delta = adjustmentDelta(power, owners, state.units)
   const [fullHint, setFullHint] = useState(false)
 
   if (delta > 0) {
@@ -651,23 +688,29 @@ function AdjustmentEditor({ view, power, orders, onChange }: { view: GameView; p
     const planned: Unit[] = builds.map((b) => ({ power, type: b.unitType, location: b.at }))
     return (
       <div className="space-y-3">
-        <Card className="overflow-hidden">
-          <Board units={[...state.units, ...planned]} owners={state.owners} highlight={{ targets: sites }} />
-        </Card>
+        {showMap ? (
+          <Card className="overflow-hidden">
+            <Board units={[...state.units, ...planned]} owners={state.owners} highlight={{ targets: sites }} />
+          </Card>
+        ) : null}
         <Card className="p-4">
           <p className="font-medium">
-            You may build {delta} unit{delta > 1 ? "s" : ""}
+            {who ?? "You"} may build {delta} unit{delta > 1 ? "s" : ""}
           </p>
           <p className="text-sm text-text-2">
-            {builds.length} of {Math.min(delta, sites.length)} chosen. Builds you don&apos;t use are waived.
+            {builds.length} of {Math.min(delta, sites.length)} chosen. Builds {who ? "not used" : "you don't use"} are waived.
           </p>
           {fullHint && used ? (
             <p className="mt-1 text-sm text-warning" role="status">
-              You&apos;ve used all {delta} builds. Set one to Nothing first to build somewhere else.
+              {who ? `All ${delta} builds are used.` : `You've used all ${delta} builds.`} Set one to Nothing first to build somewhere else.
             </p>
           ) : null}
         </Card>
-        {sites.length === 0 ? <p className="text-sm text-text-2">All your home centers are occupied or lost, so you can&apos;t build this year.</p> : null}
+        {sites.length === 0 ? (
+          <p className="text-sm text-text-2">
+            {who ? `All of ${who}'s home centers are occupied or lost, so it can't build this year.` : "All your home centers are occupied or lost, so you can't build this year."}
+          </p>
+        ) : null}
         {sites.map((p) => {
           const b = atSite(p)
           const pr = PROVINCES[p]
@@ -720,14 +763,14 @@ function AdjustmentEditor({ view, power, orders, onChange }: { view: GameView; p
     <div className="space-y-3">
       <Card className="p-4">
         <p className="font-medium">
-          You must disband {need} unit{need > 1 ? "s" : ""}
+          {who ?? "You"} must disband {need} unit{need > 1 ? "s" : ""}
         </p>
         <p className="text-sm text-text-2">
-          {removing.size} of {need} chosen. Any you don&apos;t choose are picked by the civil-disorder rule (farthest from home first).
+          {removing.size} of {need} chosen. Any {who ? "not chosen" : "you don't choose"} are picked by the civil-disorder rule (farthest from home first).
         </p>
         {fullHint ? (
           <p className="mt-1 text-sm text-warning" role="status">
-            You&apos;ve already chosen {need}. Tap one again to keep it instead.
+            {who ? `${need} already chosen.` : `You've already chosen ${need}.`} Tap one again to keep it instead.
           </p>
         ) : null}
       </Card>

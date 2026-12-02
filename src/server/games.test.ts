@@ -278,7 +278,7 @@ describe("physical moves checklist", () => {
   })
 
   it("keeps the moves when an automatic retreat phase follows them", async () => {
-    // England takes Heligoland Bight; the German fleet there has nowhere to retreat,
+    // England takes Helgoland Bight; the German fleet there has nowhere to retreat,
     // so the retreat phase resolves itself and Fall opens straight away.
     const { code, phones } = await hemmedInFleet()
     await saveDraft(db, code, phones.England, "ENG", [
@@ -353,7 +353,7 @@ describe("board features on/off", () => {
 })
 
 /**
- * 7-player game from a custom Spring 1901 position: a German fleet in Heligoland
+ * 7-player game from a custom Spring 1901 position: a German fleet in Helgoland
  * Bight with every neighbour but the North Sea occupied, and an English fleet
  * in the North Sea ready to attack it with support from Denmark.
  */

@@ -16,8 +16,20 @@ export function placeName(loc: Location | ProvinceId): string {
 
 export const abbr = (p: ProvinceId) => PROVINCES[p]?.abbr ?? p
 
+/** Full name with the shorthand, e.g. "Norway (Nwy)", "St Petersburg, north coast (StP/nc)". */
+export function placeWithAbbr(loc: Location | ProvinceId): string {
+  const l = typeof loc === "string" ? { province: loc } : loc
+  const name = PROVINCES[l.province]?.name ?? l.province
+  return `${name}${l.coast ? `, ${COAST_NAMES[l.coast]}` : ""} (${PROVINCES[l.province] ? locLabel(l) : l.province})`
+}
+
 export function unitLabel(u: Unit): string {
   return `${u.type} ${locLabel(u.location)}`
+}
+
+/** e.g. "F Norway (Nwy)". */
+export function unitLabelFull(u: Unit): string {
+  return `${u.type} ${placeWithAbbr(u.location)}`
 }
 
 export function unitName(u: Unit): string {

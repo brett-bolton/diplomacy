@@ -4,21 +4,22 @@
 // and adjudicate — no game needed. The scenario lives in the URL hash so a
 // link reproduces it exactly. Nothing is stored on the server.
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import { explainMovement } from "@/engine/adjudicate/explain"
 import { adjudicateMovement, type MovementResult } from "@/engine/adjudicate/movement"
 import { PROVINCES, STANDARD_START, isValidUnitLocation } from "@/engine/map/standard"
 import type { MovementOrder } from "@/engine/orders"
 import { legalOrderOptions, validateMovementOrder } from "@/engine/orders/legal"
-import { POWERS, locKey, type Coast, type Location, type Power, type ProvinceId, type UnitType } from "@/engine/types"
+import { POWERS, locKey, type Coast, type Power, type ProvinceId, type UnitType } from "@/engine/types"
 import { POWER_COLORS } from "@/map/colors"
 import { Board } from "@/map/Board"
 import type { HistoryEntry } from "@/server/games"
 import { drawnForRecord, Results } from "./HistoryView"
 import { Button, Card, Choice, ErrorText, Sheet } from "./kit"
-import { toDrawn, UnitSheet, reachText, type SheetStep } from "./OrdersPanel"
+import { toDrawn, UnitSheet, reachText } from "./OrdersPanel"
 import { decodeScenario, EMPTY_SCENARIO, encodeScenario, type Scenario } from "./scenario"
-import { abbr, orderPlain, placeName, powerName, unitLabel, unitName } from "./text"
+import { abbr, orderPlain, placeName, powerName, unitLabelFull, unitName } from "./text"
+import { useOrderPicker } from "./useOrderPicker"
 
 type Outcome = { result: MovementResult; record: NonNullable<HistoryEntry["record"]>; dropped: string[] }
 
@@ -40,8 +41,6 @@ export function Sandbox() {
   const [active, setActive] = useState<Power | null>(() => scenario.powers[0] ?? null)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [show, setShow] = useState<"orders" | "result">("orders")
-  const [selected, setSelected] = useState<ProvinceId | null>(null)
-  const [step, setStep] = useState<SheetStep>({ kind: "action" })
   const [adding, setAdding] = useState<{ province?: ProvinceId } | null>(null)
   const [addingPower, setAddingPower] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -61,55 +60,15 @@ export function Sandbox() {
 
   const unitAt = (p: ProvinceId) => units.find((u) => u.location.province === p)
   const orderFor = (p: ProvinceId) => orders.find((o) => o.unit === p)
-  const setOrder = (o: MovementOrder) => {
-    update({ orders: [...orders.filter((x) => x.unit !== o.unit), o] })
-    setSelected(null)
-  }
-
-  const sel = selected ? unitAt(selected) : undefined
-  const opt = useMemo(() => (sel ? legalOrderOptions(units, sel.location.province, { closed: NO_CLOSED }) : null), [sel, units])
-
-  function chooseMove(to: Location, convoyPossible: boolean) {
-    if (!sel) return
-    if (convoyPossible) setStep({ kind: "via", to })
-    else setOrder({ kind: "move", unit: sel.location.province, to })
-  }
-
-  const targets: string[] =
-    sel && opt
-      ? step.kind === "move"
-        ? opt.moves.map((m) => locKey(m.to))
-        : step.kind === "support-unit"
-          ? [...new Set([...opt.supportHolds, ...opt.supportMoves.map((s) => s.from)])]
-          : step.kind === "support-target"
-            ? [...opt.supportMoves.filter((s) => s.from === step.from).map((s) => s.to), ...(opt.supportHolds.includes(step.from) ? [step.from] : [])]
-            : step.kind === "convoy-army"
-              ? [...new Set(opt.convoys.map((c) => c.from))]
-              : step.kind === "convoy-dest"
-                ? opt.convoys.filter((c) => c.from === step.from).map((c) => c.to)
-                : []
-      : []
-
-  function onMapClick(p: ProvinceId) {
-    if (sel && opt) {
-      if (step.kind === "move") {
-        const m = opt.moves.filter((x) => x.to.province === p)
-        if (m.length === 1) chooseMove(m[0].to, !!m[0].convoyPossible)
-      } else if (step.kind === "support-unit" && targets.includes(p)) setStep({ kind: "support-target", from: p })
-      else if (step.kind === "support-target" && targets.includes(p)) {
-        if (p === step.from) setOrder({ kind: "support-hold", unit: sel.location.province, target: p })
-        else setOrder({ kind: "support-move", unit: sel.location.province, from: step.from, to: p })
-      } else if (step.kind === "convoy-army" && targets.includes(p)) setStep({ kind: "convoy-dest", from: p })
-      else if (step.kind === "convoy-dest" && targets.includes(p)) setOrder({ kind: "convoy", unit: sel.location.province, from: step.from, to: p })
-      return
-    }
-    if (unitAt(p)) {
-      setSelected(p)
-      setStep({ kind: "action" })
-    } else if (active) {
-      setAdding({ province: p })
-    }
-  }
+  const picker = useOrderPicker({
+    units,
+    closed: NO_CLOSED,
+    onOrder: (o) => update({ orders: [...orders.filter((x) => x.unit !== o.unit), o] }),
+    onEmptyProvince: (p) => {
+      if (active) setAdding({ province: p })
+    },
+  })
+  const { sel, opt, step, setStep, targets } = picker
 
   function addPower(p: Power) {
     update({ powers: [...powers, p] })
@@ -142,7 +101,7 @@ export function Sandbox() {
       const u = unitAt(o.unit)
       if (!u) continue
       if (validateMovementOrder(units, u.power, o, { closed: NO_CLOSED }).ok) valid.set(o.unit, o)
-      else dropped.push(`${unitLabel(u)}: “${orderPlain(o, units)}” is no longer possible, so it holds`)
+      else dropped.push(`${unitLabelFull(u)}: “${orderPlain(o, units)}” is no longer possible, so it holds`)
     }
     const result = adjudicateMovement(units, valid)
     const record = {
@@ -212,7 +171,7 @@ export function Sandbox() {
             <ul className="space-y-1 text-sm text-text-2">
               {result.dislodged.map((d) => (
                 <li key={locKey(d.unit.location)}>
-                  {powerName(d.unit.power)}&apos;s {unitLabel(d.unit)}:{" "}
+                  {powerName(d.unit.power)}&apos;s {unitLabelFull(d.unit)}:{" "}
                   {d.retreatOptions.length ? `retreat to ${d.retreatOptions.map((l) => placeName(l)).join(", ")}, or disband` : "nowhere to go — disbanded"}
                 </li>
               ))}
@@ -279,8 +238,8 @@ export function Sandbox() {
           owners={{}}
           orders={drawn}
           showCounts={false}
-          highlight={{ selectable: sel ? undefined : units.map((u) => u.location.province), selected: selected ?? undefined, targets }}
-          onProvinceClick={onMapClick}
+          highlight={{ selectable: sel ? undefined : units.map((u) => u.location.province), selected: picker.selected ?? undefined, targets }}
+          onProvinceClick={picker.onMapClick}
         />
       </Card>
       <p className="text-xs text-text-3">
@@ -322,17 +281,14 @@ export function Sandbox() {
                   <div key={u.location.province} className={`flex items-center gap-2 rounded-xl border px-3 py-2 ${o ? "border-success bg-success-soft" : "border-line bg-surface"}`}>
                     <button
                       className="min-w-0 flex-1 text-left"
-                      onClick={() => {
-                        setSelected(u.location.province)
-                        setStep({ kind: "action" })
-                      }}
-                      aria-label={`${unitLabel(u)}: ${o ? orderPlain(o, units) : "holds"}`}
+                      onClick={() => picker.select(u.location.province)}
+                      aria-label={`${unitLabelFull(u)}: ${o ? orderPlain(o, units) : "holds"}`}
                     >
-                      <span className="block font-medium">{unitLabel(u)}</span>
-                      <span className={`block truncate text-sm ${o ? "font-medium text-success" : "text-text-2"}`}>{o ? orderPlain(o, units) : "Holds"}</span>
-                      {!o ? <span className="block truncate text-xs text-text-3">Can reach: {reachText(options)}</span> : null}
+                      <span className="block font-medium">{unitLabelFull(u)}</span>
+                      <span className={`block text-sm ${o ? "font-medium text-success" : "text-text-2"}`}>{o ? orderPlain(o, units) : "Holds"}</span>
+                      {!o ? <span className="block text-xs text-text-3">Can reach: {reachText(options, true)}</span> : null}
                     </button>
-                    <button className="min-h-9 rounded-lg px-2 text-sm text-text-3 hover:bg-surface-2" onClick={() => removeUnit(u.location.province)} aria-label={`Remove ${unitLabel(u)}`}>
+                    <button className="min-h-9 rounded-lg px-2 text-sm text-text-3 hover:bg-surface-2" onClick={() => removeUnit(u.location.province)} aria-label={`Remove ${unitLabelFull(u)}`}>
                       ✕
                     </button>
                   </div>
@@ -401,8 +357,8 @@ export function Sandbox() {
         {adding && active ? <AddUnit power={active} preset={adding.province} occupied={new Set(units.map((u) => u.location.province))} onAdd={addUnit} /> : null}
       </Sheet>
 
-      <Sheet open={!!sel} onClose={() => setSelected(null)} title={sel ? `${powerName(sel.power)} · ${unitName(sel)}` : ""}>
-        {sel && opt ? <UnitSheet unit={sel} opt={opt} units={units} step={step} setStep={setStep} setOrder={setOrder} chooseMove={chooseMove} /> : null}
+      <Sheet open={!!sel} onClose={picker.close} title={sel ? `${powerName(sel.power)} · ${unitName(sel)}` : ""}>
+        {sel && opt ? <UnitSheet unit={sel} opt={opt} units={units} step={step} setStep={setStep} setOrder={picker.setOrder} chooseMove={picker.chooseMove} /> : null}
       </Sheet>
     </div>
   )
