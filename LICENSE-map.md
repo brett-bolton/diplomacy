@@ -28,7 +28,8 @@ the SVG by `scripts/extract-map.mjs` and changes the original as follows:
 **CC BY-SA 3.0**. If you redistribute or adapt it, credit Martin Asal, link the
 license, indicate your changes, and share your adaptation under the same license.
 The app shows the attribution line
-"Map: Martin Asal, CC BY-SA 3.0 (Wikimedia Commons), adapted" under the board.
+"Map: Martin Asal, CC BY-SA 3.0 (Wikimedia Commons), adapted" in the footer of
+every page, linking to the original map and the license.
 
 ## Everything else
 

@@ -87,7 +87,7 @@ function AdminPage() {
 
       <Card className="space-y-2 p-4">
         <h2 className="font-semibold">Table view</h2>
-        <p className="text-sm text-text-2">A read-only map with the timer and center counts, for a TV or laptop everyone can see.</p>
+        <p className="text-sm text-text-2">The game on a TV everyone can see: the map with every territory named, the timer, who&apos;s still ordering, supply centers, and each turn&apos;s orders revealed on the map as soon as it&apos;s adjudicated. It keeps the screen awake; use Fullscreen for the best view.</p>
         <p className="break-all font-mono text-xs text-text-3">{tvUrl}</p>
         <div className="flex gap-2">
           <Link href={`/g/${view.game.code}/tv`} target="_blank" className="flex-1">

@@ -24,7 +24,23 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="min-h-dvh flex flex-col">{children}</body>
+      <body className="min-h-dvh flex flex-col">
+        {children}
+        {/* The map artwork is CC BY-SA 3.0 and must be credited (see LICENSE-map.md). */}
+        <footer className="flex min-h-7 shrink-0 items-center justify-center px-4 pb-[env(safe-area-inset-bottom)] text-center text-[11px] text-text-3">
+          <p>
+            Map:{" "}
+            <a href="https://commons.wikimedia.org/wiki/File:Diplomacy.svg" target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">
+              Martin Asal
+            </a>
+            ,{" "}
+            <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">
+              CC BY-SA 3.0
+            </a>{" "}
+            (Wikimedia Commons), adapted
+          </p>
+        </footer>
+      </body>
     </html>
   )
 }

@@ -7,6 +7,7 @@ A phone-first companion app for playing *Diplomacy* at the table, with or withou
 - An optional turn timer is run by the game master.
 - Orders are adjudicated per the 5th edition (2008) rulebook, verified against the DATC test suite, with a plain-English explanation for every result.
 - Every phase is stored, so the group can step back through the game on the map.
+- A table view (`/g/<code>/tv`, opened from Game setup) puts the game on a TV everyone can see while they play on their phones. It shows the map with every territory named and supply-center counts, the timer, who's still ordering (never what), and a carousel of every turn: pick one (or use the arrow keys) to see its orders on the map. Each new turn is shown by itself as soon as it's adjudicated. It keeps the screen awake. Spectators get the same view on their Board tab; players see the map on their Orders tab.
 - Each game has a Sandbox tab. It starts from the current position with your drafted orders, takes orders for every power, and plays on through retreats and Winter builds with the same rules as the real game. Units only change through orders, and nothing in it is submitted or shared. A free-form adjudicator, where you can place any units, is at `/adjudicate`, no game needed.
 - Board features are a per-game setting. On: after each turn the app lists what to change on the physical board, in an order that never puts two pieces in one space. Off: the map in the app is the board, and everyone sees a summary of what changed. The creator or game master can switch it at any time.
 
