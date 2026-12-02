@@ -37,14 +37,15 @@ test("seven phones join by QR, order, lock in, and see the result explained", as
 
   // The game master starts a timer; every phone shows the countdown.
   const anna = phones.Anna
-  await anna.getByRole("button", { name: "Game master", exact: true }).click()
+  await anna.getByRole("button", { name: "GM", exact: true }).click()
   await anna.getByRole("button", { name: "30 min" }).click()
   await expect(phones.Gus.getByText(/^\d+:\d\d$/).first()).toBeVisible({ timeout: 10_000 })
 
   // France orders Paris → Burgundy with the pickers.
   const cleo = phones.Cleo
   await expect(cleo.getByText("Your units")).toBeVisible()
-  await cleo.getByRole("button", { name: /A Par/ }).click()
+  await expect(cleo.getByRole("button", { name: /^A Paris \(Par\): not set/ })).toContainText("Can reach: Brest (Bre), Burgundy (Bur), Gascony (Gas), Picardy (Pic)")
+  await cleo.getByRole("button", { name: /^A Paris \(Par\):/ }).click()
   await cleo.getByRole("button", { name: /^Move/ }).click()
   await cleo.getByRole("button", { name: /Burgundy/ }).click()
   await expect(cleo.getByText("Move to Burgundy")).toBeVisible()

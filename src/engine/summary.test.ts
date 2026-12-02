@@ -5,7 +5,7 @@ import { turnSummary } from "./summary"
 
 describe("last-turn summary", () => {
   it("lists moves, failed moves, a dislodgement and the automatic disband that follows", () => {
-    // England takes Heligoland Bight; the German fleet has nowhere to retreat.
+    // England takes Helgoland Bight; the German fleet has nowhere to retreat.
     // France and Germany both try for Ruhr and bounce.
     const g = customGame(7, {
       year: 1901,

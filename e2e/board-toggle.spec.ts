@@ -72,7 +72,7 @@ test("app only: last-turn summary instead of the checklist, until the game maste
   await tv.close()
 
   // The game master turns board features on: the checklist for that turn appears instead.
-  await page.getByRole("button", { name: "Game master", exact: true }).click()
+  await page.getByRole("button", { name: "GM", exact: true }).click()
   const toggle = page.getByRole("switch", { name: "Playing on a physical board" })
   await expect(toggle).toHaveAttribute("aria-checked", "false")
   await toggle.click()

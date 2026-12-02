@@ -11,15 +11,18 @@ import { LastTurnCard } from "@/ui/LastTurnCard"
 import { useGame } from "@/ui/hooks"
 import { Card } from "@/ui/kit"
 import { OrdersPanel } from "@/ui/OrdersPanel"
+import { GameSandbox } from "@/ui/GameSandbox"
 import { PhaseHeader } from "@/ui/StatusBar"
 import { powerName } from "@/ui/text"
 
-type Tab = "orders" | "board" | "history" | "gm"
+type Tab = "orders" | "board" | "history" | "sandbox" | "gm"
 
 function GamePage() {
   const { code } = useParams<{ code: string }>()
   const { view, error, refresh, serverNow } = useGame(code)
   const [tab, setTab] = useState<Tab | null>(null)
+  // The sandbox mounts on first visit, then stays mounted (hidden) so switching tabs keeps its state.
+  const [sandboxOpened, setSandboxOpened] = useState(false)
   const onExpire = useCallback(() => {
     setTimeout(refresh, 600)
   }, [refresh])
@@ -28,9 +31,11 @@ function GamePage() {
   const isGm = !!view?.me.isGameMaster
   const tabs: { id: Tab; label: string }[] = [
     ...(isPlayer ? [{ id: "orders" as const, label: "Orders" }] : []),
-    { id: "board", label: "Board" },
+    // Players see the map on their Orders tab; the Board tab is for spectators and a non-playing game master.
+    ...(!isPlayer ? [{ id: "board" as const, label: "Board" }] : []),
     { id: "history", label: "History" },
-    ...(isGm ? [{ id: "gm" as const, label: "Game master" }] : []),
+    { id: "sandbox", label: "Sandbox" },
+    ...(isGm ? [{ id: "gm" as const, label: "GM" }] : []),
   ]
   const current: Tab = tab && tabs.some((t) => t.id === tab) ? tab : isPlayer ? "orders" : isGm ? "gm" : "board"
 
@@ -57,7 +62,10 @@ function GamePage() {
           {tabs.map((t) => (
             <button
               key={t.id}
-              onClick={() => setTab(t.id)}
+              onClick={() => {
+                setTab(t.id)
+                if (t.id === "sandbox") setSandboxOpened(true)
+              }}
               className={`min-h-10 flex-1 rounded-full px-2 text-sm font-medium ${current === t.id ? "bg-text text-bg" : "text-text-2 hover:bg-surface-2"}`}
             >
               {t.label}
@@ -83,7 +91,7 @@ function GamePage() {
           </Link>
         ) : null}
 
-        {current !== "history" ? (
+        {current !== "history" && current !== "sandbox" ? (
           <>
             <ChecklistBanner view={view} code={code} onChanged={refresh} />
             <LastTurnCard view={view} onShowHistory={() => setTab("history")} />
@@ -97,6 +105,16 @@ function GamePage() {
           </Card>
         ) : null}
         {current === "history" ? <HistoryView view={view} code={code} /> : null}
+        {sandboxOpened ? (
+          <div hidden={current !== "sandbox"} data-testid="sandbox">
+            <GameSandbox
+              key={view.phase.id}
+              game={view.state}
+              myOrders={view.myOrders}
+              intro={`Starts from the board as it stands${view.myOrders.some((s) => s.orders.length) ? ", with your drafted orders" : ""}. Give orders for every power and play on through retreats and Winter. Nothing here is submitted or seen by anyone else.`}
+            />
+          </div>
+        ) : null}
         {current === "gm" ? <GmPanel view={view} code={code} serverNow={serverNow} onChanged={refresh} /> : null}
       </div>
     </main>
