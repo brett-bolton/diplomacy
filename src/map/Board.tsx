@@ -9,6 +9,7 @@ import type { Power, ProvinceId, Unit } from "../engine/types"
 import { locKey } from "../engine/types"
 import { POWER_COLORS, POWER_TINTS, TINT_OPACITY } from "./colors"
 import { DECOR_PATHS, DISLODGED_OFFSET, LABELS, LABEL_FONT_SIZE, PROVINCE_PATHS, SC_MARKERS, SC_RADIUS, UNIT_ANCHORS, UNIT_RADIUS, VIEWBOX } from "./geometry"
+import { ABBR_SCALE, fullLayout } from "./labels"
 
 export type DrawnOrder = {
   power: Power
@@ -30,6 +31,10 @@ export interface BoardProps {
   onProvinceClick?: (province: ProvinceId) => void
   /** Show each power's supply-center count under the map (default true). */
   showCounts?: boolean
+  /** Fit the whole map inside the parent's box, for the table view (a TV): no zoom or pan. */
+  fill?: boolean
+  /** Territory labels: shorthand ("Bur", default) or full name with the shorthand under it. */
+  labels?: "short" | "full"
   className?: string
 }
 
@@ -60,7 +65,7 @@ function arrowHead(from: { x: number; y: number }, tip: { x: number; y: number }
   return `${tip.x},${tip.y} ${tip.x + Math.cos(a1) * size},${tip.y + Math.sin(a1) * size} ${tip.x + Math.cos(a2) * size},${tip.y + Math.sin(a2) * size}`
 }
 
-export function Board({ units, owners, dislodged = [], orders = [], highlight, onProvinceClick, showCounts = true, className = "" }: BoardProps) {
+export function Board({ units, owners, dislodged = [], orders = [], highlight, onProvinceClick, showCounts = true, fill = false, labels = "short", className = "" }: BoardProps) {
   // Always open on the whole map; players zoom in themselves.
   const [box, setBox] = useState<Box>(FULL)
   const svgRef = useRef<SVGSVGElement>(null)
@@ -140,20 +145,18 @@ export function Board({ units, owners, dislodged = [], orders = [], highlight, o
   }
 
   const ids = Object.keys(PROVINCE_PATHS)
+  // Full names (the table view): one block per territory, clear of every piece.
+  const layout = labels === "full" ? fullLayout() : null
 
   return (
-    <div className={`relative select-none ${className}`}>
+    <div className={`relative select-none ${fill ? "flex h-full flex-col" : ""} ${className}`}>
       <svg
         ref={svgRef}
         viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}
-        className="block h-auto w-full touch-none"
+        className={fill ? "block min-h-0 w-full flex-1" : "block h-auto w-full touch-none"}
         role="img"
         aria-label="Game board"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-        onWheel={onWheel}
+        {...(fill ? {} : { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp, onWheel })}
       >
         <rect x={0} y={0} width={FULL.w} height={FULL.h} fill="var(--map-sea)" />
         {DECOR_PATHS.filter((d) => d.kind !== "water").map((d) => (
@@ -197,6 +200,20 @@ export function Board({ units, owners, dislodged = [], orders = [], highlight, o
           {ids.map((id) => {
             const l = LABELS[id]
             if (!l) return null
+            const full = layout?.labels[id]
+            if (full) {
+              // The name on one line, then the shorthand (the supply-center marker, if any, goes under it).
+              return (
+                <text key={id} x={full.x} fontSize={full.size} fill="var(--map-label)" fontWeight={600} textAnchor="middle">
+                  <tspan x={full.x} y={full.nameY}>
+                    {full.name}
+                  </tspan>
+                  <tspan x={full.x} y={full.abbrY} fontSize={full.size * ABBR_SCALE} fontWeight={500} opacity={0.75}>
+                    ({full.abbr})
+                  </tspan>
+                </text>
+              )
+            }
             return (
               <text key={id} x={l.x} y={l.y} fontSize={LABEL_FONT_SIZE} fill="var(--map-label)" fontWeight={500} textAnchor="middle" dominantBaseline="central">
                 {PROVINCES[id].abbr}
@@ -206,7 +223,10 @@ export function Board({ units, owners, dislodged = [], orders = [], highlight, o
           {Object.entries(SC_MARKERS).map(([id, m]) => {
             const owner = owners[id]
             const c = owner ? POWER_COLORS[owner] : undefined
-            return <circle key={id} cx={m.x} cy={m.y} r={SC_RADIUS} fill={c?.fill ?? "var(--map-sc)"} stroke={c?.stroke ?? "var(--map-line)"} strokeWidth={0.8} />
+            // With full names, the marker sits directly under the territory's shorthand.
+            const full = layout?.labels[id]
+            const at = full?.scY !== undefined ? { x: full.x, y: full.scY } : m
+            return <circle key={id} cx={at.x} cy={at.y} r={SC_RADIUS} fill={c?.fill ?? "var(--map-sc)"} stroke={c?.stroke ?? "var(--map-line)"} strokeWidth={0.8} />
           })}
         </g>
 
@@ -224,7 +244,7 @@ export function Board({ units, owners, dislodged = [], orders = [], highlight, o
           ))}
           {dislodged.map((u) => {
             const a = anchor(locKey(u.location))
-            const at = { x: a.x + DISLODGED_OFFSET.x, y: a.y + DISLODGED_OFFSET.y }
+            const at = layout?.dislodged[locKey(u.location)] ?? layout?.dislodged[prov(locKey(u.location))] ?? { x: a.x + DISLODGED_OFFSET.x, y: a.y + DISLODGED_OFFSET.y }
             return (
               <g key={`d-${locKey(u.location)}`}>
                 <circle cx={at.x} cy={at.y} r={UNIT_RADIUS + 2.5} fill="none" stroke="#e5322d" strokeWidth={1.6} />
@@ -235,7 +255,7 @@ export function Board({ units, owners, dislodged = [], orders = [], highlight, o
         </g>
       </svg>
 
-      <div className="absolute right-2 top-2 flex flex-col gap-1">
+      <div className={`absolute right-2 top-2 flex flex-col gap-1 ${fill ? "hidden" : ""}`}>
         <button className="h-9 w-9 rounded-lg border border-line bg-surface/90 text-lg leading-none shadow-sm" onClick={() => zoom(1 / 1.5)} aria-label="Zoom in">
           +
         </button>
@@ -248,8 +268,7 @@ export function Board({ units, owners, dislodged = [], orders = [], highlight, o
           </button>
         ) : null}
       </div>
-      {showCounts ? <CenterCounts owners={owners} /> : null}
-      <p className="px-3 pb-2 pt-1 text-[10px] text-text-3">Map: Martin Asal, CC BY-SA 3.0 (Wikimedia Commons), adapted</p>
+      {showCounts ? <CenterCounts owners={owners} large={fill} /> : null}
     </div>
   )
 }
@@ -257,20 +276,23 @@ export function Board({ units, owners, dislodged = [], orders = [], highlight, o
 const COUNT_ORDER: Power[] = ["AUS", "ENG", "FRA", "GER", "ITA", "RUS", "TUR"]
 const NAMES: Record<Power, string> = { AUS: "Austria", ENG: "England", FRA: "France", GER: "Germany", ITA: "Italy", RUS: "Russia", TUR: "Turkey" }
 
-/** Supply centers per power: just the color and the number, in a fixed order. */
-function CenterCounts({ owners }: { owners: Record<ProvinceId, Power> }) {
+/** Supply centers per power: just the color and the number, in a fixed order. `large` sizes it for a TV. */
+function CenterCounts({ owners, large = false }: { owners: Record<ProvinceId, Power>; large?: boolean }) {
   const counts = new Map<Power, number>()
   for (const p of Object.values(owners)) counts.set(p, (counts.get(p) ?? 0) + 1)
   const label = `Supply centers: ${COUNT_ORDER.map((p) => `${NAMES[p]} ${counts.get(p) ?? 0}`).join(", ")}`
   return (
-    <ul className="flex items-center justify-between gap-1 border-t border-line px-3 py-2" aria-label={label} title={label}>
+    <ul className={`flex shrink-0 items-center justify-between gap-1 border-t border-line ${large ? "px-[2vw] py-[0.7vw]" : "px-3 py-2"}`} aria-label={label} title={label}>
       {COUNT_ORDER.map((p) => {
         const n = counts.get(p) ?? 0
         const c = POWER_COLORS[p]
         return (
-          <li key={p} className={`flex items-center gap-1 ${n === 0 ? "opacity-40" : ""}`} aria-hidden>
-            <span className="h-3.5 w-3.5 shrink-0 rounded-full border ring-1 ring-line-strong" style={{ background: c.fill, borderColor: c.stroke }} />
-            <span className="text-sm font-semibold tabular-nums">{n}</span>
+          <li key={p} className={`flex items-center ${large ? "gap-[0.5vw]" : "gap-1"} ${n === 0 ? "opacity-40" : ""}`} aria-hidden>
+            <span
+              className={`shrink-0 rounded-full border ring-1 ring-line-strong ${large ? "h-[clamp(1rem,1.5vw,2rem)] w-[clamp(1rem,1.5vw,2rem)]" : "h-3.5 w-3.5"}`}
+              style={{ background: c.fill, borderColor: c.stroke }}
+            />
+            <span className={`font-semibold tabular-nums ${large ? "text-[clamp(1.1rem,1.8vw,2.4rem)]" : "text-sm"}`}>{n}</span>
           </li>
         )
       })}

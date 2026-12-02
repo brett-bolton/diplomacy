@@ -3,7 +3,6 @@
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { Suspense, useCallback, useEffect, useState } from "react"
-import { Board } from "@/map/Board"
 import { ChecklistBanner } from "@/ui/ChecklistBanner"
 import { GmPanel } from "@/ui/GmPanel"
 import { HistoryView } from "@/ui/HistoryView"
@@ -13,6 +12,7 @@ import { Card } from "@/ui/kit"
 import { OrdersPanel } from "@/ui/OrdersPanel"
 import { GameSandbox } from "@/ui/GameSandbox"
 import { PhaseHeader } from "@/ui/StatusBar"
+import { TableView } from "@/ui/TableView"
 import { powerName } from "@/ui/text"
 
 type Tab = "orders" | "board" | "history" | "sandbox" | "gm"
@@ -91,7 +91,7 @@ function GamePage() {
           </Link>
         ) : null}
 
-        {current !== "history" && current !== "sandbox" ? (
+        {current === "orders" || current === "gm" ? (
           <>
             <ChecklistBanner view={view} code={code} onChanged={refresh} />
             <LastTurnCard view={view} onShowHistory={() => setTab("history")} />
@@ -99,11 +99,7 @@ function GamePage() {
         ) : null}
 
         {current === "orders" ? <OrdersPanel key={view.phase.id} view={view} code={code} onChanged={refresh} /> : null}
-        {current === "board" ? (
-          <Card className="overflow-hidden">
-            <Board units={view.state.units} owners={view.state.owners} dislodged={view.state.dislodged.map((d) => d.unit)} />
-          </Card>
-        ) : null}
+        {current === "board" ? <TableView code={code} view={view} serverNow={serverNow} refresh={refresh} embedded /> : null}
         {current === "history" ? <HistoryView view={view} code={code} /> : null}
         {sandboxOpened ? (
           <div hidden={current !== "sandbox"} data-testid="sandbox">
