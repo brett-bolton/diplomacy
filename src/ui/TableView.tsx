@@ -302,12 +302,12 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
   )
 
   if (embedded) {
+    // (The game page already shows the result above the tabs.)
     return (
       <div className="space-y-3">
-        {outcome}
         <div className="relative">
           <Card className="overflow-hidden">
-            <Board units={map.units} owners={map.owners} dislodged={map.dislodged} orders={map.orders} />
+            <Board units={map.units} owners={map.owners} dislodged={map.dislodged} orders={map.orders} labels="full" />
           </Card>
           {banner}
         </div>
@@ -319,7 +319,7 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
   }
 
   return (
-    <main className="flex w-full flex-1 flex-col gap-3 p-3 lg:h-[calc(100dvh-1.75rem)] lg:flex-row lg:gap-[1vw] lg:overflow-hidden lg:p-[1vw]">
+    <main className="flex w-full flex-1 flex-col gap-3 p-3 lg:h-[calc(100dvh-1.75rem)] lg:flex-none lg:flex-row lg:gap-[1vw] lg:overflow-hidden lg:p-[1vw]">
       {/* Small screens: phase and timer above the map. */}
       <div className="lg:hidden">{header}</div>
       <section className="flex min-h-0 min-w-0 flex-col gap-[0.6vw] lg:flex-1">
@@ -329,17 +329,21 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
           </Card>
           {banner}
         </div>
-        <div className="flex items-center gap-2">
-          {carousel}
-          {fullscreen.supported ? (
-            <Button variant="ghost" className="min-h-9 text-sm" onClick={fullscreen.toggle}>
-              {fullscreen.on ? "Exit fullscreen" : "Fullscreen"}
-            </Button>
-          ) : null}
-        </div>
       </section>
+      {/* The sidebar holds the turns carousel too, so the map gets the screen's full height. */}
       <aside className="flex min-h-0 flex-col gap-3 lg:w-[36vw] lg:gap-[1vw] lg:overflow-y-auto">
         <div className="hidden lg:block">{header}</div>
+        <Card className="space-y-2 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className={`font-semibold ${t.head}`}>Turns</p>
+            {fullscreen.supported ? (
+              <Button variant="ghost" className="min-h-8 px-2 text-sm" onClick={fullscreen.toggle}>
+                {fullscreen.on ? "Exit fullscreen" : "Fullscreen"}
+              </Button>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-2">{carousel}</div>
+        </Card>
         {outcome}
         {waiting}
         {boardCard}

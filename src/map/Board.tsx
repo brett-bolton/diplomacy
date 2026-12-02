@@ -8,8 +8,9 @@ import { PROVINCES } from "../engine/map/standard"
 import type { Power, ProvinceId, Unit } from "../engine/types"
 import { locKey } from "../engine/types"
 import { POWER_COLORS, POWER_TINTS, TINT_OPACITY } from "./colors"
-import { DECOR_PATHS, DISLODGED_OFFSET, LABELS, LABEL_FONT_SIZE, PROVINCE_PATHS, SC_MARKERS, SC_RADIUS, UNIT_ANCHORS, UNIT_RADIUS, VIEWBOX } from "./geometry"
-import { ABBR_SCALE, fullLayout } from "./labels"
+import { DECOR_PATHS, DISLODGED_OFFSET, LABELS, LABEL_FONT_SIZE, PROVINCE_PATHS, SC_MARKERS, SC_RADIUS, UNIT_RADIUS, VIEWBOX } from "./geometry"
+import { ARMY_HALF } from "./labels"
+import { ABBR_SIZE, ANCHORS, TV_DISLODGED, TV_LABELS } from "./layout"
 
 export type DrawnOrder = {
   power: Power
@@ -42,7 +43,8 @@ type Box = { x: number; y: number; w: number; h: number }
 const FULL: Box = { x: 0, y: 0, w: VIEWBOX.width, h: VIEWBOX.height }
 const MIN_W = 110
 
-const anchor = (key: string) => UNIT_ANCHORS[key] ?? UNIT_ANCHORS[key.split("/")[0]] ?? { x: 0, y: 0 }
+// Piece spots come from the generated layout, which keeps them clear of every label on every map.
+const anchor = (key: string) => ANCHORS[key] ?? ANCHORS[key.split("/")[0]] ?? { x: 0, y: 0 }
 const prov = (key: string) => key.split("/")[0]
 
 function clampBox(b: Box): Box {
@@ -146,7 +148,7 @@ export function Board({ units, owners, dislodged = [], orders = [], highlight, o
 
   const ids = Object.keys(PROVINCE_PATHS)
   // Full names (the table view): one block per territory, clear of every piece.
-  const layout = labels === "full" ? fullLayout() : null
+  const full = labels === "full"
 
   return (
     <div className={`relative select-none ${fill ? "flex h-full flex-col" : ""} ${className}`}>
@@ -200,16 +202,16 @@ export function Board({ units, owners, dislodged = [], orders = [], highlight, o
           {ids.map((id) => {
             const l = LABELS[id]
             if (!l) return null
-            const full = layout?.labels[id]
-            if (full) {
+            const tv = full ? TV_LABELS[id] : undefined
+            if (tv) {
               // The name on one line, then the shorthand (the supply-center marker, if any, goes under it).
               return (
-                <text key={id} x={full.x} fontSize={full.size} fill="var(--map-label)" fontWeight={600} textAnchor="middle">
-                  <tspan x={full.x} y={full.nameY}>
-                    {full.name}
+                <text key={id} x={tv.x} fontSize={tv.size} fill="var(--map-label)" fontWeight={600} textAnchor="middle">
+                  <tspan x={tv.x} y={tv.nameY}>
+                    {PROVINCES[id].name}
                   </tspan>
-                  <tspan x={full.x} y={full.abbrY} fontSize={full.size * ABBR_SCALE} fontWeight={500} opacity={0.75}>
-                    ({full.abbr})
+                  <tspan x={tv.x} y={tv.abbrY} fontSize={ABBR_SIZE} fontWeight={500} opacity={0.75}>
+                    ({PROVINCES[id].abbr})
                   </tspan>
                 </text>
               )
@@ -224,8 +226,8 @@ export function Board({ units, owners, dislodged = [], orders = [], highlight, o
             const owner = owners[id]
             const c = owner ? POWER_COLORS[owner] : undefined
             // With full names, the marker sits directly under the territory's shorthand.
-            const full = layout?.labels[id]
-            const at = full?.scY !== undefined ? { x: full.x, y: full.scY } : m
+            const tv = full ? TV_LABELS[id] : undefined
+            const at = tv?.scY !== undefined ? { x: tv.x, y: tv.scY } : m
             return <circle key={id} cx={at.x} cy={at.y} r={SC_RADIUS} fill={c?.fill ?? "var(--map-sc)"} stroke={c?.stroke ?? "var(--map-line)"} strokeWidth={0.8} />
           })}
         </g>
@@ -244,7 +246,7 @@ export function Board({ units, owners, dislodged = [], orders = [], highlight, o
           ))}
           {dislodged.map((u) => {
             const a = anchor(locKey(u.location))
-            const at = layout?.dislodged[locKey(u.location)] ?? layout?.dislodged[prov(locKey(u.location))] ?? { x: a.x + DISLODGED_OFFSET.x, y: a.y + DISLODGED_OFFSET.y }
+            const at = (full ? (TV_DISLODGED[locKey(u.location)] ?? TV_DISLODGED[prov(locKey(u.location))]) : undefined) ?? { x: a.x + DISLODGED_OFFSET.x, y: a.y + DISLODGED_OFFSET.y }
             return (
               <g key={`d-${locKey(u.location)}`}>
                 <circle cx={at.x} cy={at.y} r={UNIT_RADIUS + 2.5} fill="none" stroke="#e5322d" strokeWidth={1.6} />
@@ -306,7 +308,8 @@ function UnitGlyph({ unit, at }: { unit: Unit; at: { x: number; y: number } }) {
   return (
     <g>
       {unit.type === "A" ? (
-        <circle cx={at.x} cy={at.y} r={r} fill={c.fill} stroke={c.stroke} strokeWidth={1.1} />
+        // Armies are rounded squares (ARMY_HALF on each side of the anchor).
+        <rect x={at.x - ARMY_HALF * r} y={at.y - ARMY_HALF * r} width={2 * ARMY_HALF * r} height={2 * ARMY_HALF * r} rx={r * 0.2} fill={c.fill} stroke={c.stroke} strokeWidth={1.1} />
       ) : (
         <path
           d={`M${at.x - r * 1.2},${at.y - r * 0.6} h${r * 2.4} l${-r * 0.4},${r * 1.25} h${-r * 1.6} z`}

@@ -115,5 +115,7 @@ test("spectators get the same view on their Board tab", async ({ page, browser }
   await expect(spectator.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "Board", exact: true })).toHaveAttribute("class", /bg-text/)
   await expect(spectator.getByText("Waiting on 2 of 2")).toBeVisible()
   await expect(spectator.getByLabel(/^Supply centers: Austria 0, England 1, France 1/)).toBeVisible()
+  // The same full-name map as the TV.
+  await expect(spectator.locator('svg[aria-label="Game board"] text', { hasText: "(Nth)" })).toHaveText("North Sea(Nth)")
   await ctx.close()
 })
