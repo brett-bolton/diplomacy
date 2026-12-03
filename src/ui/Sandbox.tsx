@@ -133,7 +133,7 @@ export function Sandbox() {
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl font-semibold">Results</h1>
+            <h1 className="font-display text-[26px] font-semibold leading-tight">Results</h1>
             <p className="text-sm text-text-2">{label}</p>
           </div>
           <Button variant="ghost" onClick={() => setOutcome(null)}>
@@ -145,7 +145,7 @@ export function Sandbox() {
             <button
               key={k}
               onClick={() => setShow(k)}
-              className={`min-h-10 flex-1 rounded-full border text-sm ${show === k ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}
+              className={`min-h-10 flex-1 rounded-sm border text-[15px] ${show === k ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}
             >
               {k === "orders" ? "Orders" : "Result"}
             </button>
@@ -200,7 +200,7 @@ export function Sandbox() {
   return (
     <div className="space-y-3">
       <div>
-        <h1 className="text-xl font-semibold">Adjudicator</h1>
+        <h1 className="font-display text-[26px] font-semibold leading-tight">Adjudicator</h1>
         <p className="text-sm text-text-2">Set up any position, give orders for every power, and see exactly what happens. Nothing is saved; the link holds the whole scenario.</p>
       </div>
 
@@ -224,7 +224,7 @@ export function Sandbox() {
               key={s}
               aria-pressed={season === s}
               onClick={() => update({ season: s })}
-              className={`min-h-10 rounded-full border px-4 text-sm ${season === s ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}
+              className={`min-h-10 rounded-sm border px-4 text-[15px] ${season === s ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}
             >
               {s === "spring" ? "Spring" : "Fall"}
             </button>

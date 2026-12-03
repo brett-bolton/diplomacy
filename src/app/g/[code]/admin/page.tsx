@@ -46,12 +46,12 @@ function AdminPage() {
     <main className="safe-top safe-bottom mx-auto w-full max-w-md flex-1 space-y-4 px-4 py-8">
       <div>
         <p className="text-sm text-text-2">Game code {view.game.code}</p>
-        <h1 className="text-2xl font-semibold">{view.game.name}</h1>
+        <h1 className="font-display text-[30px] font-semibold leading-tight">{view.game.name}</h1>
       </div>
 
       <Card className="p-4">
         <div className="flex items-center justify-between">
-          <h2 className="font-semibold">Players</h2>
+          <h2 className="font-display text-lg font-semibold">Players</h2>
           <span className="text-sm text-text-2">
             {joined} of {view.participants.length} joined
           </span>
@@ -86,7 +86,7 @@ function AdminPage() {
       </Card>
 
       <Card className="space-y-2 p-4">
-        <h2 className="font-semibold">Table view</h2>
+        <h2 className="font-display text-lg font-semibold">Table view</h2>
         <p className="text-sm text-text-2">The game on a TV everyone can see: the map with every territory named, the timer, who&apos;s still ordering, supply centers, and each turn&apos;s orders revealed on the map as soon as it&apos;s adjudicated. It keeps the screen awake; use Fullscreen for the best view.</p>
         <p className="break-all font-mono text-xs text-text-3">{tvUrl}</p>
         <div className="flex gap-2">
@@ -103,7 +103,7 @@ function AdminPage() {
 
       {view.game.status === "active" ? (
         <Card className="space-y-2 p-4">
-          <h2 className="font-semibold">End the game</h2>
+          <h2 className="font-display text-lg font-semibold">End the game</h2>
           <p className="text-sm text-text-2">If the players agree to a draw, record it here. Everyone still on the board shares it.</p>
           <Button variant="ghost" className="text-danger" onClick={() => setConfirmDraw(true)}>
             Record a draw

@@ -44,7 +44,7 @@ function JoinPage() {
   return (
     <main className="safe-top mx-auto w-full max-w-md flex-1 px-4 py-16">
       <Card className="space-y-3 p-6">
-        <h1 className="text-xl font-semibold">Joining game {code}…</h1>
+        <h1 className="font-display text-[26px] font-semibold leading-tight">Joining game {code}…</h1>
         {error ? (
           <>
             <ErrorText>{error}</ErrorText>

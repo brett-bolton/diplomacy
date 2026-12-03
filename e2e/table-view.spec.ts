@@ -112,7 +112,7 @@ test("spectators get the same view on their Board tab", async ({ page, browser }
   const spectator = await ctx.newPage()
   await spectator.goto(`/g/${code}`)
   await expect(spectator.getByText("You're watching.")).toBeVisible()
-  await expect(spectator.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "Board", exact: true })).toHaveAttribute("class", /bg-text/)
+  await expect(spectator.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "Board", exact: true })).toHaveAttribute("aria-current", "page")
   await expect(spectator.getByText("Waiting on 2 of 2")).toBeVisible()
   await expect(spectator.getByLabel(/^Supply centers: Austria 0, England 1, France 1/)).toBeVisible()
   // The same full-name map as the TV.

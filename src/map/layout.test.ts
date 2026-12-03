@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest"
 import { PROVINCE_IDS, PROVINCES, neighbors } from "../engine/map/standard"
 import type { Coast } from "../engine/types"
 import { DECOR_PATHS, LABEL_FONT_SIZE, LABELS, PROVINCE_PATHS, SC_MARKERS, SC_RADIUS, UNIT_ANCHORS, UNIT_RADIUS } from "./geometry"
-import { inside, overlaps, pathRings, pieceBox, ringBox, stack, textWidth, type Pt, type Rect } from "./labels"
+import { inside, overlaps, pathRings, pieceBox, ringBox, shortWidth, stack, type Pt, type Rect } from "./labels"
 import { ABBR_SIZE, ANCHORS, TV_DISLODGED, TV_LABELS } from "./layout"
 
 const shapes = Object.fromEntries(PROVINCE_IDS.map((id) => [id, pathRings(PROVINCE_PATHS[id])]))
@@ -118,7 +118,7 @@ describe("piece spots (every map)", () => {
       const a = ANCHORS[k]
       const id = k.split("/")[0]
       const l = LABELS[id]
-      const hw = textWidth(PROVINCES[id].abbr, LABEL_FONT_SIZE) / 2
+      const hw = shortWidth(PROVINCES[id], LABEL_FONT_SIZE) / 2
       const hh = (0.72 * LABEL_FONT_SIZE) / 2
       const dx = Math.max(Math.abs(a.x - l.x) - hw, 0)
       const dy = Math.max(Math.abs(a.y - l.y) - hh, 0)

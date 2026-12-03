@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import type { Power } from "@/engine/types"
 import { POWER_COLORS } from "@/map/colors"
-import { Board } from "@/map/Board"
+import { Board, CenterCounts } from "@/map/Board"
 import type { GameView } from "@/server/games"
 import { api } from "./api"
 import { ChecklistBanner } from "./ChecklistBanner"
@@ -125,9 +125,54 @@ function useFullscreen() {
   return { on, supported, toggle }
 }
 
-function Dot({ power, size }: { power: Power; size: string }) {
+/** A power's flag in the dispatch list: a small block in its colors. */
+function Flag({ power, size }: { power: Power; size: string }) {
   const c = POWER_COLORS[power]
-  return <span className={`${size} shrink-0 rounded-full border ring-1 ring-line-strong`} style={{ background: c.fill, borderColor: c.stroke }} aria-hidden />
+  return <span className={`${size} shrink-0 border-[1.5px] ring-1 ring-line-strong`} style={{ background: c.fill, borderColor: c.stroke }} aria-hidden />
+}
+
+/** A wax seal with a tick: this power's orders are in. */
+function Seal({ size }: { size: string }) {
+  return (
+    <svg viewBox="0 0 30 30" className={`${size} shrink-0`} aria-hidden>
+      <circle cx="15" cy="15" r="13" fill="#7d2620" />
+      <circle cx="15" cy="15" r="9" fill="none" stroke="#efdcd5" strokeWidth="1.4" />
+      <path d="M10.5 15.5l3 3 6-7" fill="none" stroke="#fbf3e6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+const THEME_KEY = "tv-theme"
+const readTheme = (): "night" | "day" => {
+  try {
+    return localStorage.getItem(THEME_KEY) === "day" ? "day" : "night"
+  } catch {
+    return "night"
+  }
+}
+
+/** The TV runs the night palette (dim living rooms) unless someone switches it to day. */
+function useTvTheme(enabled: boolean) {
+  // The table view only renders in the browser (after the game loads), so the saved choice can be read up front.
+  const [theme, setTheme] = useState<"night" | "day">(() => (enabled && typeof window !== "undefined" ? readTheme() : "night"))
+  useEffect(() => {
+    if (!enabled) return
+    const root = document.documentElement
+    root.dataset.theme = theme
+    return () => {
+      delete root.dataset.theme
+    }
+  }, [enabled, theme])
+  const toggle = () => {
+    const next = theme === "night" ? "day" : "night"
+    setTheme(next)
+    try {
+      localStorage.setItem(THEME_KEY, next)
+    } catch {
+      // Private mode: the choice lasts until the page reloads.
+    }
+  }
+  return { theme, toggle }
 }
 
 export function TableView({ code, view, serverNow, refresh, embedded = false }: { code: string; view: GameView; serverNow: () => number; refresh: () => void; embedded?: boolean }) {
@@ -135,17 +180,20 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
   const left = useCountdown(view.phase.deadlineAt, serverNow, () => setTimeout(refresh, 600))
   const fullscreen = useFullscreen()
   useWakeLock(!embedded)
+  const theme = useTvTheme(!embedded)
   const host = useSyncExternalStore(noSubscribe, () => window.location.host, () => "")
 
   const tv = !embedded
   // Sizes that read from across a room on a TV, and stay normal on a phone.
   const t = {
-    title: tv ? "text-[clamp(1.5rem,2.4vw,3.25rem)]" : "text-lg",
-    timer: tv ? "text-[clamp(2.25rem,4.5vw,6rem)]" : "text-3xl",
-    head: tv ? "text-[clamp(1rem,1.3vw,1.75rem)]" : "text-sm",
-    row: tv ? "text-[clamp(1rem,1.5vw,2rem)]" : "text-[15px]",
-    small: tv ? "text-[clamp(0.8rem,1vw,1.3rem)]" : "text-xs",
-    dot: tv ? "h-[clamp(0.9rem,1.2vw,1.6rem)] w-[clamp(0.9rem,1.2vw,1.6rem)]" : "h-3.5 w-3.5",
+    title: tv ? "text-[clamp(2rem,3.4vw,4.75rem)]" : "text-2xl",
+    banner: tv ? "text-[clamp(1.3rem,2vw,2.75rem)]" : "text-lg",
+    timer: tv ? "text-[clamp(2.5rem,4.6vw,6.25rem)]" : "text-3xl",
+    head: tv ? "text-[clamp(1rem,1.35vw,1.8rem)]" : "text-[15px]",
+    row: tv ? "text-[clamp(1rem,1.5vw,2rem)]" : "text-[16px]",
+    small: tv ? "text-[clamp(0.75rem,0.95vw,1.25rem)]" : "text-[12px]",
+    flag: tv ? "h-[0.75em] w-[1.05em]" : "h-3 w-4",
+    seal: tv ? "h-[1.1em] w-[1.1em]" : "h-5 w-5",
   }
 
   const finished = view.game.status !== "active"
@@ -164,8 +212,7 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
       ? { ...turns.at(-1)!.after, orders: [] } // the final position
       : live
 
-  const tone =
-    left === null ? "bg-surface-2 text-text" : left === 0 ? "bg-danger text-white" : left < 60 ? "bg-danger-soft text-danger" : left < 300 ? "bg-warning-soft text-warning" : "bg-surface-2 text-text"
+  const tone = left === null ? "text-text" : left < 60 ? "text-danger" : left < 300 ? "text-warning" : "text-text"
 
   // The carousel: every past turn, then the turn in progress (greyed out), or the final position once the game is over.
   const count = turns.length
@@ -199,7 +246,7 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
   const itemText = tv ? "text-[clamp(0.85rem,1vw,1.3rem)]" : "text-sm"
   const carousel = (
     <div className="flex min-w-0 flex-1 items-center gap-1.5">
-      <button className="h-9 w-9 shrink-0 rounded-full border border-line bg-surface text-lg disabled:opacity-40" onClick={() => go(pos - 1)} disabled={pos === 0} aria-label="Earlier turn">
+      <button className="h-9 w-9 shrink-0 rounded-sm border border-line-strong bg-surface font-display text-lg disabled:opacity-40" onClick={() => go(pos - 1)} disabled={pos === 0} aria-label="Earlier turn">
         ‹
       </button>
       <div className="relative flex min-w-0 gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none]" role="group" aria-label="Turns">
@@ -212,7 +259,7 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
             onClick={() => select(i)}
             aria-pressed={selected === i}
             aria-label={`${tr.when} ${KIND_LABEL[tr.kind]}`}
-            className={`shrink-0 rounded-xl border px-3 py-1 text-left leading-tight ${itemText} ${selected === i ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface hover:bg-surface-2"}`}
+            className={`shrink-0 rounded-sm border px-3 py-1 text-left leading-tight ${itemText} ${selected === i ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface hover:bg-surface-2"}`}
           >
             <span className="block whitespace-nowrap font-semibold">{tr.when}</span>
             <span className="block whitespace-nowrap opacity-75">{KIND_LABEL[tr.kind]}</span>
@@ -225,13 +272,13 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
           onClick={() => select(null)}
           aria-pressed={selected === null}
           aria-label={`${current.when} ${current.kind}`}
-          className={`shrink-0 rounded-xl border border-dashed px-3 py-1 text-left leading-tight text-text-3 ${itemText} ${selected === null ? "border-accent bg-surface-2" : "border-line-strong"}`}
+          className={`shrink-0 rounded-sm border border-dashed px-3 py-1 text-left italic leading-tight text-text-3 ${itemText} ${selected === null ? "border-accent bg-surface-2" : "border-line-strong"}`}
         >
           <span className="block whitespace-nowrap font-semibold">{current.when}</span>
           <span className="block whitespace-nowrap">{current.kind}</span>
         </button>
       </div>
-      <button className="h-9 w-9 shrink-0 rounded-full border border-line bg-surface text-lg disabled:opacity-40" onClick={() => go(pos + 1)} disabled={pos === count} aria-label="Later turn">
+      <button className="h-9 w-9 shrink-0 rounded-sm border border-line-strong bg-surface font-display text-lg disabled:opacity-40" onClick={() => go(pos + 1)} disabled={pos === count} aria-label="Later turn">
         ›
       </button>
     </div>
@@ -239,58 +286,76 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
 
   const banner = shown ? (
     <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-center p-[1.2vw]">
-      <p className={`rounded-full bg-text px-[1.4em] py-[0.35em] font-semibold text-bg shadow-lg ${t.title}`} role="status">
+      <p
+        className={`border border-text bg-surface px-[1.2em] py-[0.3em] font-display font-semibold text-text shadow-[0_0_0_3px_var(--surface),0_0_0_4px_var(--text),0_8px_24px_rgb(0_0_0/0.25)] ${t.banner}`}
+        role="status"
+      >
         {shown.when} · {BANNER[shown.kind]}
       </p>
     </div>
   ) : null
 
   const header = (
-    <Card className="p-4">
-      <div className="flex items-start justify-between gap-3">
+    <header className="border-b-2 border-text pb-[1.1em] shadow-[0_5px_0_-3px_var(--text)]">
+      <div className="flex items-end justify-between gap-4">
         <div className="min-w-0">
-          <p className={`font-semibold ${t.title}`}>{finished ? "Game over" : view.phase.label}</p>
-          <p className={`text-text-2 ${t.small}`}>
+          <p className={`uppercase tracking-[0.2em] text-text-3 ${t.small}`}>
             {view.game.name} · game {view.game.code}
-            {tv && host ? ` · watch at ${host}` : ""}
+            {tv && host ? <span className="normal-case italic tracking-normal"> · watch at {host}</span> : null}
           </p>
+          <h1 className={`font-display font-semibold leading-[1.02] ${t.title}`}>{finished ? "Game over" : view.phase.label}</h1>
         </div>
         {left !== null && !finished ? (
-          <div className={`shrink-0 rounded-xl px-[0.5em] py-[0.15em] font-semibold tabular-nums ${tone} ${t.timer}`} aria-live="polite">
-            {left === 0 ? <span className={t.head}>Time&apos;s up</span> : formatClock(left)}
+          <div className={`shrink-0 text-right tabular-nums ${tone}`} aria-live="polite">
+            {left === 0 ? (
+              <span className={`italic ${t.head}`}>Time&apos;s up</span>
+            ) : (
+              <>
+                <span className={`block font-display leading-[0.95] ${t.timer}`}>{formatClock(left)}</span>
+                <span className={`block italic text-text-2 ${t.head}`}>to go</span>
+              </>
+            )}
           </div>
         ) : null}
       </div>
-    </Card>
+    </header>
   )
+
+  const rubric = `font-semibold uppercase tracking-[0.2em] text-text-3 ${t.small}`
 
   const waiting =
     !finished && required.length ? (
-      <Card className="p-4">
-        <p className={`mb-2 font-semibold ${t.head}`}>
-          {ready === required.length ? "Everyone is in. Adjudicating…" : `Waiting on ${required.length - ready} of ${required.length}`}
-        </p>
-        <ul className="space-y-1.5">
+      <section>
+        <div className="flex items-baseline justify-between gap-3 pb-[0.4em]">
+          <h2 className={rubric}>Dispatches</h2>
+          <p className={`italic ${ready === required.length ? "text-success" : "text-accent"} ${t.head}`}>
+            {ready === required.length ? "Everyone is in. Adjudicating…" : `Waiting on ${required.length - ready} of ${required.length}`}
+          </p>
+        </div>
+        <ul className="border-b border-line">
           {required.map((p) => (
-            <li key={p.power} className={`flex items-center justify-between gap-3 ${t.row}`}>
-              <span className="flex min-w-0 items-center gap-2">
-                <Dot power={p.power} size={t.dot} />
-                <span className="truncate">
-                  {powerName(p.power)}
-                  {p.playerName ? <span className="text-text-3"> · {p.playerName}</span> : null}
+            <li key={p.power} className={`flex min-h-[2.3em] items-center gap-[0.7em] border-t border-line ${t.row}`}>
+              <Flag power={p.power} size={t.flag} />
+              <span className="w-[7.5em] shrink-0 truncate uppercase tracking-[0.08em]">{powerName(p.power)}</span>
+              <span className="min-w-0 flex-1 truncate italic text-text-2">{p.playerName ?? ""}</span>
+              {p.submitted ? (
+                <span className="flex shrink-0 items-center gap-[0.35em] text-success">
+                  <Seal size={t.seal} />
+                  Sealed
                 </span>
-              </span>
-              <span className={p.submitted ? "font-semibold text-success" : "text-text-3"}>{p.submitted ? "Ready ✓" : "Ordering…"}</span>
+              ) : (
+                <span className="shrink-0 italic text-accent">writing…</span>
+              )}
             </li>
           ))}
         </ul>
-      </Card>
+      </section>
     ) : null
 
   const outcome = result ? (
     <Card className="p-4">
-      <p className={`font-semibold ${t.title}`}>{result.kind === "draw" ? "The game ended in a draw" : `${winnerSeat?.name ?? "A player"} wins`}</p>
-      {result.kind === "victory" ? <p className={`text-text-2 ${t.row}`}>{result.powers.map(powerName).join(", ")}</p> : null}
+      <p className={`font-display font-semibold ${t.banner}`}>{result.kind === "draw" ? "The game ended in a draw" : `${winnerSeat?.name ?? "A player"} wins`}</p>
+      {result.kind === "victory" ? <p className={`italic text-text-2 ${t.row}`}>{result.powers.map(powerName).join(", ")}</p> : null}
     </Card>
   ) : null
 
@@ -306,9 +371,11 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
     return (
       <div className="space-y-3">
         <div className="relative">
-          <Card className="overflow-hidden">
-            <Board units={map.units} owners={map.owners} dislodged={map.dislodged} orders={map.orders} labels="full" />
-          </Card>
+          <div className="border border-text bg-surface p-[3px]">
+            <div className="overflow-hidden border border-[var(--map-line)]">
+              <Board units={map.units} owners={map.owners} dislodged={map.dislodged} orders={map.orders} labels="full" />
+            </div>
+          </div>
           {banner}
         </div>
         {carousel}
@@ -319,34 +386,49 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
   }
 
   return (
-    <main className="flex w-full flex-1 flex-col gap-3 p-3 lg:h-[calc(100dvh-1.75rem)] lg:flex-none lg:flex-row lg:gap-[1vw] lg:overflow-hidden lg:p-[1vw]">
+    <main className="flex w-full flex-1 flex-col gap-4 p-3 lg:h-[calc(100dvh-1.75rem)] lg:flex-none lg:flex-row lg:gap-[2.4vw] lg:overflow-hidden lg:px-[2.4vw] lg:py-[1.6vw]">
       {/* Small screens: phase and timer above the map. */}
       <div className="lg:hidden">{header}</div>
-      <section className="flex min-h-0 min-w-0 flex-col gap-[0.6vw] lg:flex-1">
-        <div className="relative aspect-[610/560] min-h-0 lg:aspect-auto lg:flex-1">
-          <Card className="absolute inset-0 overflow-hidden">
-            <Board units={map.units} owners={map.owners} dislodged={map.dislodged} orders={map.orders} fill labels="full" />
-          </Card>
-          {banner}
+      <section className="relative aspect-[610/560] min-h-0 min-w-0 lg:aspect-auto lg:flex-1">
+        {/* The map plate hugs the map: as tall as the screen allows, centred in its column. */}
+        <div className="absolute inset-0 flex justify-center">
+          <div className="relative aspect-[610/560] h-full max-w-full border-2 border-text bg-surface p-[5px]">
+            <div className="flex h-full flex-col overflow-hidden border border-[var(--map-line)]">
+              <Board units={map.units} owners={map.owners} dislodged={map.dislodged} orders={map.orders} fill labels="full" showCounts={false} />
+            </div>
+            {banner}
+          </div>
         </div>
       </section>
       {/* The sidebar holds the turns carousel too, so the map gets the screen's full height. */}
-      <aside className="flex min-h-0 flex-col gap-3 lg:w-[36vw] lg:gap-[1vw] lg:overflow-y-auto">
+      <aside className="flex min-h-0 flex-col gap-5 lg:w-[34vw] lg:gap-[1.6vw] lg:overflow-y-auto">
         <div className="hidden lg:block">{header}</div>
-        <Card className="space-y-2 p-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className={`font-semibold ${t.head}`}>Turns</p>
-            {fullscreen.supported ? (
-              <Button variant="ghost" className="min-h-8 px-2 text-sm" onClick={fullscreen.toggle}>
-                {fullscreen.on ? "Exit fullscreen" : "Fullscreen"}
-              </Button>
-            ) : null}
-          </div>
-          <div className="flex items-center gap-2">{carousel}</div>
-        </Card>
         {outcome}
         {waiting}
+        <section className="space-y-[0.5em]">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className={rubric}>Turns</h2>
+            <span className="flex gap-1">
+              <Button variant="ghost" className="min-h-8 px-2 text-sm" onClick={theme.toggle}>
+                {theme.theme === "night" ? "Day" : "Night"}
+              </Button>
+              {fullscreen.supported ? (
+                <Button variant="ghost" className="min-h-8 px-2 text-sm" onClick={fullscreen.toggle}>
+                  {fullscreen.on ? "Exit fullscreen" : "Fullscreen"}
+                </Button>
+              ) : null}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">{carousel}</div>
+        </section>
         {boardCard}
+        <section className="mt-auto space-y-[0.6em] border-t-2 border-text pt-[0.9em]">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className={rubric}>Supply centres</h2>
+            <span className={`italic text-text-2 ${t.small}`}>18 to win</span>
+          </div>
+          <CenterCounts owners={map.owners} large />
+        </section>
       </aside>
     </main>
   )

@@ -1,9 +1,11 @@
 import type { Metadata, Viewport } from "next"
-import { Geist, Geist_Mono } from "next/font/google"
+import { Courier_Prime, Fraunces, Newsreader } from "next/font/google"
 import "./globals.css"
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] })
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] })
+// "Dispatch": Fraunces for titles and numbers, Newsreader for reading, Courier Prime for order notation.
+const display = Fraunces({ variable: "--font-fraunces", subsets: ["latin"], axes: ["opsz"] })
+const body = Newsreader({ variable: "--font-newsreader", subsets: ["latin"], style: ["normal", "italic"], axes: ["opsz"] })
+const mono = Courier_Prime({ variable: "--font-courier", subsets: ["latin"], weight: ["400", "700"] })
 
 export const metadata: Metadata = {
   title: "Diplomacy companion",
@@ -16,18 +18,18 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f6f4ef" },
-    { media: "(prefers-color-scheme: dark)", color: "#15161a" },
+    { media: "(prefers-color-scheme: light)", color: "#f3eee2" },
+    { media: "(prefers-color-scheme: dark)", color: "#16130f" },
   ],
 }
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html lang="en" className={`${display.variable} ${body.variable} ${mono.variable} h-full antialiased`}>
       <body className="min-h-dvh flex flex-col">
         {children}
         {/* The map artwork is CC BY-SA 3.0 and must be credited (see LICENSE-map.md). */}
-        <footer className="flex min-h-7 shrink-0 items-center justify-center px-4 pb-[env(safe-area-inset-bottom)] text-center text-[11px] text-text-3">
+        <footer className="flex min-h-7 shrink-0 items-center justify-center px-4 pb-[env(safe-area-inset-bottom)] text-center text-[12px] italic text-text-3">
           <p>
             Map:{" "}
             <a href="https://commons.wikimedia.org/wiki/File:Diplomacy.svg" target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">

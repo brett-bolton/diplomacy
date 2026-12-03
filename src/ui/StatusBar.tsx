@@ -5,6 +5,7 @@
 import { useEffect, useRef } from "react"
 import type { GameView } from "@/server/games"
 import { formatClock, useCountdown } from "./hooks"
+import { powerName } from "./text"
 
 export function PhaseHeader({
   view,
@@ -29,29 +30,36 @@ export function PhaseHeader({
     el.classList.add("flash")
   }, [label])
 
-  const tone = left === null ? "" : left === 0 ? "bg-danger text-white" : left < 60 ? "bg-danger-soft text-danger" : left < 300 ? "bg-warning-soft text-warning" : "bg-surface-2 text-text"
+  const tone = left === null ? "" : left === 0 || left < 60 ? "text-danger" : left < 300 ? "text-warning" : "text-text"
+  const who = view.me.powers.map(powerName).join(" & ")
 
   return (
-    <div ref={ref} className="flex items-center justify-between gap-3 rounded-2xl px-1 py-1">
+    <div ref={ref} className="flex items-end justify-between gap-3 px-1 py-1">
       <div className="min-w-0">
         {viewing ? (
           <>
-            <p className="truncate text-lg font-semibold">Viewing {viewing}</p>
-            <p className="text-xs text-text-2">Current: {label}</p>
+            <p className="truncate text-[11px] uppercase tracking-[0.16em] text-text-3">Current: {label}</p>
+            <p className="truncate font-display text-[24px] font-semibold leading-tight">Viewing {viewing}</p>
           </>
         ) : (
           <>
-            <p className="truncate text-lg font-semibold">{view.game.status === "finished" ? "Game over" : label}</p>
-            <p className="truncate text-xs text-text-2">{view.game.name} · {view.game.code}</p>
+            <p className="truncate text-[11px] uppercase tracking-[0.16em] text-text-3">
+              {who ? `${who} · ` : ""}
+              {view.game.name} · {view.game.code}
+            </p>
+            <p className="truncate font-display text-[24px] font-semibold leading-tight">{view.game.status === "finished" ? "Game over" : label}</p>
           </>
         )}
       </div>
       {left !== null && !viewing ? (
-        <div className={`shrink-0 rounded-xl px-3 py-1.5 text-right tabular-nums ${tone}`} aria-live="polite">
+        <div className={`shrink-0 text-right tabular-nums ${tone}`} aria-live="polite">
           {left === 0 ? (
-            <span className="text-sm font-semibold">Time&apos;s up — adjudicating</span>
+            <span className="text-[15px] italic">Time&apos;s up — adjudicating</span>
           ) : (
-            <span className="text-xl font-semibold">{formatClock(left)}</span>
+            <>
+              <span className="block font-display text-[26px] leading-none">{formatClock(left)}</span>
+              <span className="block text-[13px] italic text-text-2">until orders close</span>
+            </>
           )}
         </div>
       ) : null}

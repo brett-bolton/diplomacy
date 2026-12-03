@@ -19,7 +19,7 @@ export function ChecklistBanner({ view, code, onChanged }: { view: GameView; cod
     <Card className="border-accent/40 p-4">
       <button className="flex w-full items-center justify-between gap-3 text-left" onClick={() => setOpen((o) => !o)}>
         <span>
-          <span className="block font-semibold">Update the board</span>
+          <span className="block font-display text-lg font-semibold">Update the board</span>
           <span className="block text-sm text-text-2">
             {list.label} · {done} of {list.steps.length} done
           </span>

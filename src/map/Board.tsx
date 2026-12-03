@@ -3,13 +3,12 @@
 // The game board: an SVG map with units, supply centers, order arrows,
 // highlights, tap targets, and pinch-zoom / pan for phones.
 
-import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react"
+import { useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react"
 import { PROVINCES } from "../engine/map/standard"
 import type { Power, ProvinceId, Unit } from "../engine/types"
 import { locKey } from "../engine/types"
-import { POWER_COLORS, POWER_TINTS, TINT_OPACITY } from "./colors"
+import { POWER_COLORS, POWER_TINTS } from "./colors"
 import { DECOR_PATHS, DISLODGED_OFFSET, LABELS, LABEL_FONT_SIZE, PROVINCE_PATHS, SC_MARKERS, SC_RADIUS, UNIT_RADIUS, VIEWBOX } from "./geometry"
-import { ARMY_HALF } from "./labels"
 import { ABBR_SIZE, ANCHORS, TV_DISLODGED, TV_LABELS } from "./layout"
 
 export type DrawnOrder = {
@@ -147,8 +146,17 @@ export function Board({ units, owners, dislodged = [], orders = [], highlight, o
   }
 
   const ids = Object.keys(PROVINCE_PATHS)
+  const landIds = ids.filter((id) => PROVINCES[id].kind !== "sea")
+  const seaIds = ids.filter((id) => PROVINCES[id].kind === "sea")
+  const background = DECOR_PATHS.filter((d) => d.kind === "land")
+  const impassable = DECOR_PATHS.filter((d) => d.kind === "impassable")
+  const inlets = DECOR_PATHS.filter((d) => d.kind === "water")
   // Full names (the table view): one block per territory, clear of every piece.
   const full = labels === "full"
+  // Pattern ids must be unique when several boards share a page.
+  const uid = useId().replace(/:/g, "")
+  const hatch = `sea-hatch-${uid}`
+  const rusHatch = `rus-hatch-${uid}`
 
   return (
     <div className={`relative select-none ${fill ? "flex h-full flex-col" : ""} ${className}`}>
@@ -156,79 +164,164 @@ export function Board({ units, owners, dislodged = [], orders = [], highlight, o
         ref={svgRef}
         viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}
         className={fill ? "block min-h-0 w-full flex-1" : "block h-auto w-full touch-none"}
+        style={{ fontVariationSettings: '"opsz" 12' }}
         role="img"
         aria-label="Game board"
         {...(fill ? {} : { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp, onWheel })}
       >
+        <defs>
+          {/* Engraved sea: fine horizontal lines. */}
+          <pattern id={hatch} patternUnits="userSpaceOnUse" width={12} height={2.4}>
+            <line x1={0} y1={1.2} x2={12} y2={1.2} stroke="var(--map-hatch)" strokeWidth={0.28} style={{ opacity: "var(--map-hatch-opacity)" }} />
+          </pattern>
+          {/* Russia's white territories get a diagonal hatch so they read on pale paper. */}
+          <pattern id={rusHatch} patternUnits="userSpaceOnUse" width={3} height={3} patternTransform="rotate(45)">
+            <line x1={0} y1={0} x2={0} y2={3} stroke="var(--tint-RUS-hatch)" strokeWidth={0.5} />
+          </pattern>
+        </defs>
+
+        {/* The sea, engraved. The background land fills slivers between territories; the seas cover its edges. */}
         <rect x={0} y={0} width={FULL.w} height={FULL.h} fill="var(--map-sea)" />
-        {DECOR_PATHS.filter((d) => d.kind !== "water").map((d) => (
-          <path
-            key={d.id}
-            d={d.d}
-            fill={d.kind === "water" ? "var(--map-sea)" : d.kind === "impassable" ? "var(--map-impassable)" : "var(--map-land)"}
-            stroke={d.kind === "impassable" ? "var(--map-line)" : "none"}
-            strokeWidth={0.5}
-          />
+        <rect x={0} y={0} width={FULL.w} height={FULL.h} fill={`url(#${hatch})`} />
+        {background.map((d) => (
+          <path key={d.id} d={d.d} fill="var(--map-land)" />
         ))}
-
-        {/* Provinces */}
-        {ids.map((id) => {
-          const p = PROVINCES[id]
-          const owner = p.supplyCenter ? owners[id] : undefined
-          const isTarget = targets.has(id)
-          const isSel = selected === id
-          const canSelect = selectable.has(id)
-          return (
-            <g key={id} onClick={() => click(id)} style={{ cursor: onProvinceClick ? "pointer" : undefined }}>
-              <path d={PROVINCE_PATHS[id]} fill={p.kind === "sea" ? "var(--map-sea)" : "var(--map-land)"} stroke="var(--map-line)" strokeWidth={0.6} strokeLinejoin="round" />
-              {owner ? <path d={PROVINCE_PATHS[id]} fill={POWER_TINTS[owner]} fillOpacity={TINT_OPACITY} stroke="none" /> : null}
-              {isTarget ? <path d={PROVINCE_PATHS[id]} fill="var(--accent)" fillOpacity={0.28} stroke="var(--accent)" strokeWidth={1.4} /> : null}
-              {canSelect || isSel ? (
-                <path d={PROVINCE_PATHS[id]} fill={isSel ? "var(--accent)" : "none"} fillOpacity={isSel ? 0.18 : 0} stroke="var(--accent)" strokeWidth={isSel ? 2 : 1.3} strokeDasharray={isSel ? undefined : "3 2"} />
-              ) : null}
-            </g>
-          )
-        })}
-
-        {/* Water inlets (Bosporus, Danish straits, Kiel canal) sit on top of their provinces. */}
-        <g pointerEvents="none">
-          {DECOR_PATHS.filter((d) => d.kind === "water").map((d) => (
-            <path key={d.id} d={d.d} fill="var(--map-sea)" stroke="none" />
+        {/* The seas' edges, under the seas: this draws the coast of the islands (holes in the seas). */}
+        <g fill="none" stroke="var(--map-coast)" strokeWidth={2.2} strokeLinejoin="round">
+          {seaIds.map((id) => (
+            <path key={id} d={PROVINCE_PATHS[id]} />
+          ))}
+        </g>
+        <g stroke="none">
+          {seaIds.map((id) => (
+            <path key={id} d={PROVINCE_PATHS[id]} fill="var(--map-sea)" />
+          ))}
+          {seaIds.map((id) => (
+            <path key={`h-${id}`} d={PROVINCE_PATHS[id]} fill={`url(#${hatch})`} />
+          ))}
+        </g>
+        <g fill="none" stroke="var(--map-sea-line)" strokeWidth={0.4} strokeDasharray="1.2 1.4">
+          {seaIds.map((id) => (
+            <path key={id} d={PROVINCE_PATHS[id]} />
           ))}
         </g>
 
-        {/* Labels and supply centers */}
+        {/* Coastlines: a heavy line under the land, so only its seaward half shows. */}
+        <g fill="none" stroke="var(--map-coast)" strokeWidth={2.2} strokeLinejoin="round">
+          {landIds.map((id) => (
+            <path key={id} d={PROVINCE_PATHS[id]} />
+          ))}
+        </g>
+
+        {/* Land, then owners' tints. */}
+        <g stroke="none">
+          {impassable.map((d) => (
+            <path key={d.id} d={d.d} fill="var(--map-impassable)" />
+          ))}
+          {landIds.map((id) => (
+            <path key={id} d={PROVINCE_PATHS[id]} fill="var(--map-land)" />
+          ))}
+          {landIds.map((id) => {
+            const owner = PROVINCES[id].supplyCenter ? owners[id] : undefined
+            if (!owner) return null
+            return (
+              <g key={`t-${id}`}>
+                <path d={PROVINCE_PATHS[id]} fill={POWER_TINTS[owner]} />
+                {owner === "RUS" ? <path d={PROVINCE_PATHS[id]} fill={`url(#${rusHatch})`} /> : null}
+              </g>
+            )
+          })}
+        </g>
+
+        {/* Borders between territories. */}
+        <g fill="none" stroke="var(--map-line)" strokeWidth={0.45} strokeLinejoin="round">
+          {impassable.map((d) => (
+            <path key={d.id} d={d.d} />
+          ))}
+          {landIds.map((id) => (
+            <path key={id} d={PROVINCE_PATHS[id]} />
+          ))}
+        </g>
+
+        {/* Water inlets (Bosporus, Danish straits, Kiel canal) sit on top of their provinces. */}
+        <g pointerEvents="none">
+          {inlets.map((d) => (
+            <g key={d.id}>
+              <path d={d.d} fill="var(--map-sea)" />
+              <path d={d.d} fill={`url(#${hatch})`} />
+            </g>
+          ))}
+        </g>
+
+        {/* Highlights: where a unit can go, which units can be ordered, the one being ordered. */}
+        <g pointerEvents="none">
+          {ids.map((id) => {
+            const isTarget = targets.has(id)
+            const isSel = selected === id
+            const canSelect = selectable.has(id)
+            if (isSel) return <path key={id} d={PROVINCE_PATHS[id]} fill="var(--map-select)" fillOpacity={0.16} stroke="var(--map-select)" strokeWidth={2} strokeLinejoin="round" />
+            if (isTarget) return <path key={id} d={PROVINCE_PATHS[id]} fill="var(--map-select)" fillOpacity={0.1} stroke="var(--map-select)" strokeWidth={1.4} strokeLinejoin="round" />
+            if (canSelect) return <path key={id} d={PROVINCE_PATHS[id]} fill="none" stroke="var(--map-select)" strokeWidth={1.1} strokeDasharray="3 2" strokeLinejoin="round" />
+            return null
+          })}
+        </g>
+
+        {/* Tap targets. */}
+        {onProvinceClick ? (
+          <g fill="transparent" stroke="none" style={{ cursor: "pointer" }}>
+            {ids.map((id) => (
+              <path key={id} d={PROVINCE_PATHS[id]} onClick={() => click(id)} />
+            ))}
+          </g>
+        ) : null}
+
+        {/* Labels and supply centers: roman on land, italic on the water. */}
         <g pointerEvents="none">
           {ids.map((id) => {
             const l = LABELS[id]
             if (!l) return null
+            const sea = PROVINCES[id].kind === "sea"
             const tv = full ? TV_LABELS[id] : undefined
             if (tv) {
               // The name on one line, then the shorthand (the supply-center marker, if any, goes under it).
               return (
-                <text key={id} x={tv.x} fontSize={tv.size} fill="var(--map-label)" fontWeight={600} textAnchor="middle">
-                  <tspan x={tv.x} y={tv.nameY}>
+                <text key={id} x={tv.x} fontSize={tv.size} textAnchor="middle" fill={sea ? "var(--map-sea-label)" : "var(--map-label)"}>
+                  <tspan x={tv.x} y={tv.nameY} fontWeight={sea ? 500 : 600} fontStyle={sea ? "italic" : undefined}>
                     {PROVINCES[id].name}
                   </tspan>
-                  <tspan x={tv.x} y={tv.abbrY} fontSize={ABBR_SIZE} fontWeight={500} opacity={0.75}>
+                  <tspan x={tv.x} y={tv.abbrY} fontSize={ABBR_SIZE} fontWeight={500} fontStyle="italic" fill={sea ? "var(--map-sea-label)" : "var(--map-label-2)"}>
                     ({PROVINCES[id].abbr})
                   </tspan>
                 </text>
               )
             }
             return (
-              <text key={id} x={l.x} y={l.y} fontSize={LABEL_FONT_SIZE} fill="var(--map-label)" fontWeight={500} textAnchor="middle" dominantBaseline="central">
+              <text
+                key={id}
+                x={l.x}
+                y={l.y}
+                fontSize={LABEL_FONT_SIZE}
+                fill={sea ? "var(--map-sea-label)" : "var(--map-label)"}
+                fontWeight={sea ? 500 : 600}
+                fontStyle={sea ? "italic" : undefined}
+                textAnchor="middle"
+                dominantBaseline="central"
+              >
                 {PROVINCES[id].abbr}
               </text>
             )
           })}
           {Object.entries(SC_MARKERS).map(([id, m]) => {
             const owner = owners[id]
-            const c = owner ? POWER_COLORS[owner] : undefined
             // With full names, the marker sits directly under the territory's shorthand.
             const tv = full ? TV_LABELS[id] : undefined
             const at = tv?.scY !== undefined ? { x: tv.x, y: tv.scY } : m
-            return <circle key={id} cx={at.x} cy={at.y} r={SC_RADIUS} fill={c?.fill ?? "var(--map-sc)"} stroke={c?.stroke ?? "var(--map-line)"} strokeWidth={0.8} />
+            return (
+              <g key={id}>
+                <circle cx={at.x} cy={at.y} r={SC_RADIUS * 0.94} fill="var(--map-sc)" stroke="var(--map-sc-ink)" strokeWidth={0.7} />
+                <circle cx={at.x} cy={at.y} r={SC_RADIUS * 0.54} fill={owner ? POWER_COLORS[owner].fill : "var(--map-sc-ink)"} stroke={owner === "RUS" ? POWER_COLORS.RUS.stroke : "none"} strokeWidth={0.4} />
+              </g>
+            )
           })}
         </g>
 
@@ -249,7 +342,8 @@ export function Board({ units, owners, dislodged = [], orders = [], highlight, o
             const at = (full ? (TV_DISLODGED[locKey(u.location)] ?? TV_DISLODGED[prov(locKey(u.location))]) : undefined) ?? { x: a.x + DISLODGED_OFFSET.x, y: a.y + DISLODGED_OFFSET.y }
             return (
               <g key={`d-${locKey(u.location)}`}>
-                <circle cx={at.x} cy={at.y} r={UNIT_RADIUS + 2.5} fill="none" stroke="#e5322d" strokeWidth={1.6} />
+                <circle cx={at.x} cy={at.y} r={UNIT_RADIUS + 2.5} fill="none" stroke="var(--map-casing)" strokeWidth={3} />
+                <circle cx={at.x} cy={at.y} r={UNIT_RADIUS + 2.5} fill="none" stroke="var(--map-fail)" strokeWidth={1.6} />
                 <UnitGlyph unit={u} at={at} />
               </g>
             )
@@ -258,14 +352,14 @@ export function Board({ units, owners, dislodged = [], orders = [], highlight, o
       </svg>
 
       <div className={`absolute right-2 top-2 flex flex-col gap-1 ${fill ? "hidden" : ""}`}>
-        <button className="h-9 w-9 rounded-lg border border-line bg-surface/90 text-lg leading-none shadow-sm" onClick={() => zoom(1 / 1.5)} aria-label="Zoom in">
+        <button className="h-9 w-9 rounded-sm border border-text/60 bg-surface/90 font-display text-lg leading-none" onClick={() => zoom(1 / 1.5)} aria-label="Zoom in">
           +
         </button>
-        <button className="h-9 w-9 rounded-lg border border-line bg-surface/90 text-lg leading-none shadow-sm" onClick={() => zoom(1.5)} aria-label="Zoom out">
+        <button className="h-9 w-9 rounded-sm border border-text/60 bg-surface/90 font-display text-lg leading-none" onClick={() => zoom(1.5)} aria-label="Zoom out">
           −
         </button>
         {box.w < FULL.w ? (
-          <button className="h-9 w-9 rounded-lg border border-line bg-surface/90 text-[11px] leading-none shadow-sm" onClick={() => setBox(FULL)} aria-label="Show whole map">
+          <button className="h-9 w-9 rounded-sm border border-text/60 bg-surface/90 text-[12px] italic leading-none" onClick={() => setBox(FULL)} aria-label="Show whole map">
             All
           </button>
         ) : null}
@@ -278,23 +372,30 @@ export function Board({ units, owners, dislodged = [], orders = [], highlight, o
 const COUNT_ORDER: Power[] = ["AUS", "ENG", "FRA", "GER", "ITA", "RUS", "TUR"]
 const NAMES: Record<Power, string> = { AUS: "Austria", ENG: "England", FRA: "France", GER: "Germany", ITA: "Italy", RUS: "Russia", TUR: "Turkey" }
 
-/** Supply centers per power: just the color and the number, in a fixed order. `large` sizes it for a TV. */
-function CenterCounts({ owners, large = false }: { owners: Record<ProvinceId, Power>; large?: boolean }) {
+/**
+ * Supply centers per power: just the color and the number, in a fixed order.
+ * `large` sizes it for a TV, where it stands on its own as a ledger.
+ */
+export function CenterCounts({ owners, large = false }: { owners: Record<ProvinceId, Power>; large?: boolean }) {
   const counts = new Map<Power, number>()
   for (const p of Object.values(owners)) counts.set(p, (counts.get(p) ?? 0) + 1)
   const label = `Supply centers: ${COUNT_ORDER.map((p) => `${NAMES[p]} ${counts.get(p) ?? 0}`).join(", ")}`
   return (
-    <ul className={`flex shrink-0 items-center justify-between gap-1 border-t border-line ${large ? "px-[2vw] py-[0.7vw]" : "px-3 py-2"}`} aria-label={label} title={label}>
+    <ul
+      className={`shrink-0 ${large ? "grid grid-cols-7 gap-[0.5vw]" : "flex items-center justify-between gap-1 border-t border-line px-3 py-2"}`}
+      aria-label={label}
+      title={label}
+    >
       {COUNT_ORDER.map((p) => {
         const n = counts.get(p) ?? 0
         const c = POWER_COLORS[p]
         return (
           <li key={p} className={`flex items-center ${large ? "gap-[0.5vw]" : "gap-1"} ${n === 0 ? "opacity-40" : ""}`} aria-hidden>
             <span
-              className={`shrink-0 rounded-full border ring-1 ring-line-strong ${large ? "h-[clamp(1rem,1.5vw,2rem)] w-[clamp(1rem,1.5vw,2rem)]" : "h-3.5 w-3.5"}`}
+              className={`shrink-0 rounded-full border-[1.5px] ring-1 ring-line-strong ${large ? "h-[clamp(0.9rem,1.2vw,1.6rem)] w-[clamp(0.9rem,1.2vw,1.6rem)]" : "h-3.5 w-3.5"}`}
               style={{ background: c.fill, borderColor: c.stroke }}
             />
-            <span className={`font-semibold tabular-nums ${large ? "text-[clamp(1.1rem,1.8vw,2.4rem)]" : "text-sm"}`}>{n}</span>
+            <span className={`font-display tabular-nums ${large ? "text-[clamp(1.4rem,2.1vw,2.8rem)] leading-none" : "text-[15px] font-semibold"}`}>{n}</span>
           </li>
         )
       })}
@@ -302,39 +403,70 @@ function CenterCounts({ owners, large = false }: { owners: Record<ProvinceId, Po
   )
 }
 
+/** A small piece for lists: an army block or a fleet hull in the power's colors. */
+export function PieceIcon({ type, power, className = "" }: { type: "A" | "F"; power: Power; className?: string }) {
+  const c = POWER_COLORS[power]
+  return type === "A" ? (
+    <svg viewBox="0 0 46 34" className={`h-5 w-[30px] shrink-0 ${className}`} aria-hidden>
+      <rect x="5" y="4" width="36" height="26" fill={c.fill} stroke={c.stroke} strokeWidth="2.4" />
+    </svg>
+  ) : (
+    <svg viewBox="0 0 56 30" className={`h-4 w-[30px] shrink-0 ${className}`} aria-hidden>
+      <path d="M2,3 H54 L47,27 H9 Z" fill={c.fill} stroke={c.stroke} strokeWidth="2.4" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
 function UnitGlyph({ unit, at }: { unit: Unit; at: { x: number; y: number } }) {
   const c = POWER_COLORS[unit.power]
   const r = UNIT_RADIUS
+  if (unit.type === "A") {
+    // An army is a flat block with a bevel, like a wooden piece seen from above.
+    const w = 1.75 * r
+    const h = 1.3 * r
+    const x = at.x - w / 2
+    const y = at.y - h / 2
+    return (
+      <g>
+        <rect x={x} y={y} width={w} height={h} fill="none" stroke="var(--map-casing)" strokeWidth={2} strokeLinejoin="round" />
+        <rect x={x} y={y} width={w} height={h} fill={c.fill} stroke={c.stroke} strokeWidth={0.9} />
+        <line x1={x + 1} y1={y + 1.2} x2={x + w - 1} y2={y + 1.2} stroke={c.text} strokeWidth={0.45} opacity={0.55} />
+        <text x={at.x} y={at.y + 0.5} fontSize={r * 1.05} fontWeight={700} fill={c.text} textAnchor="middle" dominantBaseline="middle">
+          A
+        </text>
+      </g>
+    )
+  }
+  // A fleet is a hull: wide at the deck, narrower at the keel.
+  const w = 2.4 * r
+  const h = 1.15 * r
+  const d = `M${at.x - w / 2},${at.y - h / 2} H${at.x + w / 2} L${at.x + w / 2 - 2.6},${at.y + h / 2} H${at.x - w / 2 + 2.6} Z`
   return (
     <g>
-      {unit.type === "A" ? (
-        // Armies are rounded squares (ARMY_HALF on each side of the anchor).
-        <rect x={at.x - ARMY_HALF * r} y={at.y - ARMY_HALF * r} width={2 * ARMY_HALF * r} height={2 * ARMY_HALF * r} rx={r * 0.2} fill={c.fill} stroke={c.stroke} strokeWidth={1.1} />
-      ) : (
-        <path
-          d={`M${at.x - r * 1.2},${at.y - r * 0.6} h${r * 2.4} l${-r * 0.4},${r * 1.25} h${-r * 1.6} z`}
-          fill={c.fill}
-          stroke={c.stroke}
-          strokeWidth={1.1}
-          strokeLinejoin="round"
-        />
-      )}
-      <text x={at.x} y={at.y + (unit.type === "F" ? 0.3 : 0.4)} fontSize={r * 1.15} fontWeight={700} fill={c.text} textAnchor="middle" dominantBaseline="middle">
-        {unit.type}
+      <path d={d} fill="none" stroke="var(--map-casing)" strokeWidth={2} strokeLinejoin="round" />
+      <path d={d} fill={c.fill} stroke={c.stroke} strokeWidth={0.9} strokeLinejoin="round" />
+      <text x={at.x} y={at.y + 0.4} fontSize={r} fontWeight={700} fill={c.text} textAnchor="middle" dominantBaseline="middle">
+        F
       </text>
     </g>
   )
 }
 
 function OrderShape({ o }: { o: DrawnOrder }) {
-  const color = POWER_COLORS[o.power].fill === "#f7f6f1" ? "#6b6b6b" : POWER_COLORS[o.power].fill
+  const color = POWER_COLORS[o.power].line
   const opacity = o.success ? 0.95 : 0.5
   const from = anchor(o.from)
   const fail = (at: { x: number; y: number }) =>
     o.success ? null : (
-      <g stroke="#e5322d" strokeWidth={1.8} strokeLinecap="round">
-        <line x1={at.x - 3} y1={at.y - 3} x2={at.x + 3} y2={at.y + 3} />
-        <line x1={at.x - 3} y1={at.y + 3} x2={at.x + 3} y2={at.y - 3} />
+      <g strokeLinecap="round">
+        <g stroke="var(--map-casing)" strokeWidth={3.4}>
+          <line x1={at.x - 3} y1={at.y - 3} x2={at.x + 3} y2={at.y + 3} />
+          <line x1={at.x - 3} y1={at.y + 3} x2={at.x + 3} y2={at.y - 3} />
+        </g>
+        <g stroke="var(--map-fail)" strokeWidth={1.8}>
+          <line x1={at.x - 3} y1={at.y - 3} x2={at.x + 3} y2={at.y + 3} />
+          <line x1={at.x - 3} y1={at.y + 3} x2={at.x + 3} y2={at.y - 3} />
+        </g>
       </g>
     )
 
@@ -347,9 +479,9 @@ function OrderShape({ o }: { o: DrawnOrder }) {
     const mid = { x: (start.x + tip.x) / 2, y: (start.y + tip.y) / 2 }
     return (
       <g opacity={opacity}>
-        <line x1={start.x} y1={start.y} x2={tip.x} y2={tip.y} stroke="white" strokeWidth={4} strokeLinecap="round" opacity={0.7} />
+        <line x1={start.x} y1={start.y} x2={tip.x} y2={tip.y} stroke="var(--map-casing)" strokeWidth={4} strokeLinecap="round" opacity={0.8} />
         <line x1={start.x} y1={start.y} x2={tip.x} y2={tip.y} stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeDasharray={o.kind === "retreat" ? "5 2 1 2" : undefined} />
-        <polygon points={arrowHead(start, tip, 6.5)} fill={color} stroke="white" strokeWidth={0.6} />
+        <polygon points={arrowHead(start, tip, 6.5)} fill={color} stroke="var(--map-casing)" strokeWidth={0.6} strokeLinejoin="round" />
         {fail(mid)}
       </g>
     )
@@ -360,6 +492,7 @@ function OrderShape({ o }: { o: DrawnOrder }) {
     const end = shorten(from, to, UNIT_RADIUS + 3)
     return (
       <g opacity={opacity}>
+        <line x1={from.x} y1={from.y} x2={end.x} y2={end.y} stroke="var(--map-casing)" strokeWidth={3.2} opacity={0.6} />
         <line x1={from.x} y1={from.y} x2={end.x} y2={end.y} stroke={color} strokeWidth={1.6} strokeDasharray="3 2" />
         <circle cx={to.x} cy={to.y} r={UNIT_RADIUS + 3} fill="none" stroke={color} strokeWidth={1.4} strokeDasharray="3 2" />
         {fail({ x: (from.x + end.x) / 2, y: (from.y + end.y) / 2 })}
@@ -374,8 +507,9 @@ function OrderShape({ o }: { o: DrawnOrder }) {
     const end = shorten(from, mid, 2)
     return (
       <g opacity={opacity}>
+        <line x1={from.x} y1={from.y} x2={end.x} y2={end.y} stroke="var(--map-casing)" strokeWidth={3.2} strokeLinecap="round" opacity={0.6} />
         <line x1={from.x} y1={from.y} x2={end.x} y2={end.y} stroke={color} strokeWidth={1.6} strokeDasharray={o.kind === "convoy" ? "1 2.5" : "3 2"} strokeLinecap="round" />
-        <circle cx={mid.x} cy={mid.y} r={2.2} fill={color} />
+        <circle cx={mid.x} cy={mid.y} r={2.2} fill={color} stroke="var(--map-casing)" strokeWidth={0.6} />
         {fail({ x: (from.x + end.x) / 2, y: (from.y + end.y) / 2 })}
       </g>
     )
