@@ -81,52 +81,58 @@ const outcomeKey = (res: ReturnType<typeof adjudicateMovement>) =>
     .sort()
     .join("|")
 
+// The long run (PROPERTY_RUNS=10000) takes over a minute. Run it in batches and
+// yield to the event loop between them: one long synchronous stretch blocks the
+// Vitest worker past its 60s RPC timeout and fails the run.
+const BATCH = 500
+
 describe("movement adjudicator properties", () => {
-  it("holds for random legal positions and orders", () => {
+  it("holds for random legal positions and orders", async () => {
     let slowest = 0
-    fc.assert(
-      fc.property(fc.integer({ min: 1, max: 2 ** 31 - 1 }), (seed) => {
-        const r = rng(seed)
-        const units = randomBoard(r)
-        const orders = randomOrders(r, units)
-        const t0 = performance.now()
-        const res = adjudicateMovement(units, orders)
-        slowest = Math.max(slowest, performance.now() - t0)
+    const property = fc.property(fc.integer({ min: 1, max: 2 ** 31 - 1 }), (seed) => {
+      const r = rng(seed)
+      const units = randomBoard(r)
+      const orders = randomOrders(r, units)
+      const t0 = performance.now()
+      const res = adjudicateMovement(units, orders)
+      slowest = Math.max(slowest, performance.now() - t0)
 
-        // No two units share a province afterwards.
-        const provs = res.units.map((u) => u.location.province)
-        expect(new Set(provs).size).toBe(provs.length)
+      // No two units share a province afterwards.
+      const provs = res.units.map((u) => u.location.province)
+      expect(new Set(provs).size).toBe(provs.length)
 
-        for (const o of res.outcomes) {
-          const here = o.unit.location.province
-          const moved = o.order.kind === "move" && o.success
-          const entered = res.outcomes.some(
-            (x) => x.order.kind === "move" && x.success && x.order.to.province === here,
-          )
-          // Dislodged exactly when a move into the province succeeded and the unit stayed.
-          expect(!!o.dislodgedBy).toBe(!moved && entered)
-          if (o.dislodgedBy) {
-            const attacker = res.outcomes.find((x) => x.unit.location.province === o.dislodgedBy!.from)!
-            // Never dislodged by its own power.
-            expect(attacker.unit.power).not.toBe(o.unit.power)
-          }
+      for (const o of res.outcomes) {
+        const here = o.unit.location.province
+        const moved = o.order.kind === "move" && o.success
+        const entered = res.outcomes.some(
+          (x) => x.order.kind === "move" && x.success && x.order.to.province === here,
+        )
+        // Dislodged exactly when a move into the province succeeded and the unit stayed.
+        expect(!!o.dislodgedBy).toBe(!moved && entered)
+        if (o.dislodgedBy) {
+          const attacker = res.outcomes.find((x) => x.unit.location.province === o.dislodgedBy!.from)!
+          // Never dislodged by its own power.
+          expect(attacker.unit.power).not.toBe(o.unit.power)
         }
+      }
 
-        // Retreat options never include occupied or contested provinces.
-        for (const d of res.dislodged) {
-          for (const loc of d.retreatOptions) {
-            expect(provs).not.toContain(loc.province)
-            expect(res.contested).not.toContain(loc.province)
-            if (!d.attackerViaConvoy) expect(loc.province).not.toBe(d.attackerFrom)
-          }
+      // Retreat options never include occupied or contested provinces.
+      for (const d of res.dislodged) {
+        for (const loc of d.retreatOptions) {
+          expect(provs).not.toContain(loc.province)
+          expect(res.contested).not.toContain(loc.province)
+          if (!d.attackerViaConvoy) expect(loc.province).not.toBe(d.attackerFrom)
         }
+      }
 
-        // Shuffling the board doesn't change anything.
-        const shuffled = [...units].reverse()
-        expect(outcomeKey(adjudicateMovement(shuffled, orders))).toBe(outcomeKey(res))
-      }),
-      { numRuns: RUNS },
-    )
+      // Shuffling the board doesn't change anything.
+      const shuffled = [...units].reverse()
+      expect(outcomeKey(adjudicateMovement(shuffled, orders))).toBe(outcomeKey(res))
+    })
+    for (let done = 0; done < RUNS; done += BATCH) {
+      fc.assert(property, { numRuns: Math.min(BATCH, RUNS - done) })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
     expect(slowest).toBeLessThan(50)
   }, 600_000)
 
