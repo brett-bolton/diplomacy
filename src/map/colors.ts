@@ -1,28 +1,30 @@
 // Empire colors match the physical game pieces so the app and the table line up:
 // Austria red, England dark blue, France light blue, Germany black, Italy green,
-// Russia white, Turkey yellow.
+// Russia white, Turkey yellow. Shades are the "Dispatch" palette: inks, not plastics.
 
 import type { Power } from "../engine/types"
 
-export const POWER_COLORS: Record<Power, { fill: string; stroke: string; text: string }> = {
-  AUS: { fill: "#d23a2f", stroke: "#7a1610", text: "#ffffff" },
-  ENG: { fill: "#24418f", stroke: "#0f1f4d", text: "#ffffff" },
-  FRA: { fill: "#5aaee6", stroke: "#1f5f8c", text: "#0b2a40" },
-  GER: { fill: "#2d2d2d", stroke: "#000000", text: "#ffffff" },
-  ITA: { fill: "#2f8f45", stroke: "#14501f", text: "#ffffff" },
-  RUS: { fill: "#f7f6f1", stroke: "#3a3a3a", text: "#1d1d1d" },
-  TUR: { fill: "#f2c42f", stroke: "#8a6a00", text: "#3b2c00" },
+export const POWER_COLORS: Record<Power, { fill: string; stroke: string; text: string; line: string }> = {
+  AUS: { fill: "#b5372c", stroke: "#4d130d", text: "#fbf3e6", line: "#b5372c" },
+  ENG: { fill: "#23397a", stroke: "#0c1636", text: "#fbf3e6", line: "#23397a" },
+  FRA: { fill: "#6ea6d4", stroke: "#1d4a6e", text: "#0d2436", line: "#3f7fb5" },
+  GER: { fill: "#2b2723", stroke: "#000000", text: "#fbf3e6", line: "#2b2723" },
+  ITA: { fill: "#3b7a45", stroke: "#173a1d", text: "#fbf3e6", line: "#3b7a45" },
+  RUS: { fill: "#f7f2e6", stroke: "#3a332a", text: "#2b2520", line: "#857a66" },
+  TUR: { fill: "#d6a52b", stroke: "#6b4f00", text: "#2b2000", line: "#b98a12" },
 }
 
-/** Territory tint for supply centers a power owns (drawn over the land color). */
+/**
+ * Territory tint for supply centers a power owns, drawn over the land. The
+ * tints are CSS variables (see globals.css) so they deepen on the night map.
+ * Russia's white also gets a hatch (RUSSIA_HATCH) so it reads on pale paper.
+ */
 export const POWER_TINTS: Record<Power, string> = {
-  AUS: "#d23a2f",
-  ENG: "#24418f",
-  FRA: "#5aaee6",
-  GER: "#555555",
-  ITA: "#2f8f45",
-  RUS: "#9a8fb8",
-  TUR: "#e2b21c",
+  AUS: "var(--tint-AUS)",
+  ENG: "var(--tint-ENG)",
+  FRA: "var(--tint-FRA)",
+  GER: "var(--tint-GER)",
+  ITA: "var(--tint-ITA)",
+  RUS: "var(--tint-RUS)",
+  TUR: "var(--tint-TUR)",
 }
-
-export const TINT_OPACITY = 0.32

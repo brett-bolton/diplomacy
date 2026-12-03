@@ -33,7 +33,7 @@ export function LastTurnCard({ view, onShowHistory }: { view: GameView; onShowHi
     <Card className="p-4">
       <button className="flex w-full items-center justify-between gap-3 text-left" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <span>
-          <span className="block font-semibold">Last turn</span>
+          <span className="block font-display text-lg font-semibold">Last turn</span>
           <span className="block text-sm text-text-2">
             {turn.label} · {changes === 0 ? "nothing changed" : `${changes} change${changes === 1 ? "" : "s"}`}
           </span>

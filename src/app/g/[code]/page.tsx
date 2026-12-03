@@ -8,7 +8,7 @@ import { GmPanel } from "@/ui/GmPanel"
 import { HistoryView } from "@/ui/HistoryView"
 import { LastTurnCard } from "@/ui/LastTurnCard"
 import { useGame } from "@/ui/hooks"
-import { Card } from "@/ui/kit"
+import { Card, tabClass } from "@/ui/kit"
 import { OrdersPanel } from "@/ui/OrdersPanel"
 import { GameSandbox } from "@/ui/GameSandbox"
 import { PhaseHeader } from "@/ui/StatusBar"
@@ -56,9 +56,9 @@ function GamePage() {
 
   return (
     <main className="safe-bottom mx-auto w-full max-w-md flex-1 px-3">
-      <div className="safe-top sticky top-0 z-30 -mx-3 border-b border-line bg-bg/95 px-3 pb-2 pt-2 backdrop-blur">
+      <div className="safe-top sticky top-0 z-30 -mx-3 border-b border-line-strong bg-bg/95 px-3 pt-3 backdrop-blur">
         <PhaseHeader view={view} serverNow={serverNow} onExpire={onExpire} />
-        <nav className="mt-2 flex gap-1" aria-label="Sections">
+        <nav className="mt-2 flex gap-[22px] px-1" aria-label="Sections">
           {tabs.map((t) => (
             <button
               key={t.id}
@@ -66,7 +66,8 @@ function GamePage() {
                 setTab(t.id)
                 if (t.id === "sandbox") setSandboxOpened(true)
               }}
-              className={`min-h-10 flex-1 rounded-full px-2 text-sm font-medium ${current === t.id ? "bg-text text-bg" : "text-text-2 hover:bg-surface-2"}`}
+              aria-current={current === t.id ? "page" : undefined}
+              className={tabClass(current === t.id)}
             >
               {t.label}
             </button>
@@ -78,15 +79,15 @@ function GamePage() {
         {error ? <p className="text-sm text-warning">{error.message}</p> : null}
         {result ? (
           <Card className="p-5">
-            <p className="text-lg font-semibold">{result.kind === "draw" ? "The game ended in a draw" : `${winnerSeat?.name ?? "A player"} wins`}</p>
+            <p className="font-display text-xl font-semibold">{result.kind === "draw" ? "The game ended in a draw" : `${winnerSeat?.name ?? "A player"} wins`}</p>
             {result.kind === "victory" ? <p className="text-sm text-text-2">{result.powers.map(powerName).join(", ")}</p> : null}
           </Card>
         ) : null}
         {!view.me.participantId && !view.me.creator ? (
-          <Card className="p-4 text-sm text-text-2">You&apos;re watching. To play, scan the QR code the game creator shows you.</Card>
+          <Card className="p-4 text-sm italic text-text-2">You&apos;re watching. To play, scan the QR code the game creator shows you.</Card>
         ) : null}
         {view.me.creator ? (
-          <Link href={`/g/${view.game.code}/admin`} className="block text-sm text-accent">
+          <Link href={`/g/${view.game.code}/admin`} className="block text-sm text-accent underline underline-offset-[3px]">
             Game setup and QR codes ›
           </Link>
         ) : null}

@@ -84,7 +84,7 @@ export default function NewGame() {
 
   return (
     <main className="safe-top safe-bottom mx-auto w-full max-w-md flex-1 space-y-4 px-4 py-8">
-      <h1 className="text-2xl font-semibold">New game</h1>
+      <h1 className="font-display text-[30px] font-semibold leading-tight">New game</h1>
 
       <Card className="space-y-3 p-4">
         <label className="block">
@@ -258,7 +258,7 @@ function CustomEditor({ value, onChange, errors, warnings }: { value: CustomPosi
                   <button
                     key={u.location.province}
                     onClick={() => onChange({ ...value, units: value.units.filter((x) => x !== u) })}
-                    className="rounded-full border border-line bg-surface-2 px-2.5 py-1 font-mono text-xs"
+                    className="rounded-sm border border-line bg-surface-2 px-2.5 py-1 font-mono text-xs"
                     aria-label={`Remove ${unitLabel(u)}`}
                   >
                     {unitLabel(u)} ×

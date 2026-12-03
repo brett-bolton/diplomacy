@@ -97,7 +97,7 @@ export function GameSandbox({ game, myOrders, intro }: { game: GameState; myOrde
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl font-semibold">Results</h1>
+            <h1 className="font-display text-[26px] font-semibold leading-tight">Results</h1>
             <p className="text-sm text-text-2">{records.map(sandboxLabel).join(" → ")}</p>
           </div>
           <Button variant="ghost" onClick={() => setOutcome(null)}>
@@ -109,7 +109,7 @@ export function GameSandbox({ game, myOrders, intro }: { game: GameState; myOrde
             <button
               key={k}
               onClick={() => setShow(k)}
-              className={`min-h-10 flex-1 rounded-full border text-sm ${show === k ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}
+              className={`min-h-10 flex-1 rounded-sm border text-[15px] ${show === k ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}
             >
               {k === "orders" ? "Orders" : "Result"}
             </button>
@@ -124,7 +124,7 @@ export function GameSandbox({ game, myOrders, intro }: { game: GameState; myOrde
         </Card>
         {records.map((r, i) => (
           <div key={i} className="space-y-3">
-            {records.length > 1 ? <h2 className="pt-1 text-base font-semibold">{sandboxLabel(r)}</h2> : null}
+            {records.length > 1 ? <h2 className="pt-1 font-display text-lg font-semibold">{sandboxLabel(r)}</h2> : null}
             {r.auto ? <p className="text-sm text-text-2">Nobody had a choice to make, so this resolved automatically.</p> : null}
             <Results record={r} units={r.before.units} year={r.year} />
           </div>
@@ -172,7 +172,7 @@ export function GameSandbox({ game, myOrders, intro }: { game: GameState; myOrde
   return (
     <div className="space-y-3">
       <div>
-        <h1 className="text-xl font-semibold">Sandbox</h1>
+        <h1 className="font-display text-[26px] font-semibold leading-tight">Sandbox</h1>
         <p className="text-sm text-text-2">{intro}</p>
       </div>
 

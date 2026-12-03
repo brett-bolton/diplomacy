@@ -1,59 +1,150 @@
 @import "tailwindcss";
 
+/*
+ * "Dispatch": a war-office look. Paper, ink and an oxblood accent by day;
+ * a dark "night" version for dim living rooms, which the TV always uses.
+ * Phones follow the system setting; data-theme="day" | "night" on <html> overrides it.
+ */
 :root {
-  --bg: #f6f4ef;
-  --surface: #ffffff;
-  --surface-2: #efece4;
-  --text: #1d1c1a;
-  --text-2: #5d5a53;
-  --text-3: #8b877e;
-  --border: #dcd7cb;
-  --border-strong: #bdb6a6;
-  --accent: #2f5d8a;
-  --accent-text: #ffffff;
-  --accent-soft: #e3ecf5;
-  --danger: #b3261e;
-  --danger-soft: #fbe9e7;
-  --warning: #9a6200;
-  --warning-soft: #fdf1d8;
-  --success: #2e7d32;
-  --success-soft: #e6f2e6;
-  --map-land: #f3ead2;
-  --map-sea: #c7dcee;
-  --map-line: #7d7360;
-  --map-label: #4a4337;
-  --map-sc: #ffffff;
-  --map-impassable: #d2cbbb;
+  --bg: #f3eee2;
+  --surface: #fbf8f0;
+  --surface-2: #ebe4d3;
+  --text: #1f1a14;
+  --text-2: #5a4f40;
+  --text-3: #6e6250;
+  --border: #d8cfbc;
+  --border-strong: #b9ad94;
+  --accent: #7d2620;
+  --accent-text: #fbf8f0;
+  --accent-soft: #efdcd5;
+  --danger: #a8321f;
+  --danger-soft: #f5ddd5;
+  --warning: #855700;
+  --warning-soft: #f4e6c6;
+  --success: #2f5d3a;
+  --success-soft: #dde8d9;
+
+  /* The map: an atlas plate. */
+  --map-land: #efe6d0;
+  --map-sea: #c9d6d6;
+  --map-hatch: #5f7f8c;
+  --map-hatch-opacity: 0.55;
+  --map-line: #7a6a52;
+  --map-sea-line: #6f8a92;
+  --map-coast: #3e3428;
+  --map-label: #3a2e20;
+  --map-label-2: #5c4c38;
+  --map-sea-label: #3f5f6e;
+  --map-impassable: #d9ceb4;
+  --map-sc: #fbf8f0;
+  --map-sc-ink: #1f1a14;
+  --map-casing: #fbf8f0;
+  --map-fail: #7d2620;
+  --map-select: #7d2620;
+
+  /* Supply-center territories, tinted by owner. */
+  --tint-AUS: rgb(181 55 44 / 0.3);
+  --tint-ENG: rgb(43 84 184 / 0.34);
+  --tint-FRA: rgb(79 143 196 / 0.32);
+  --tint-GER: rgb(43 39 35 / 0.36);
+  --tint-ITA: rgb(59 122 69 / 0.3);
+  --tint-RUS: rgb(255 255 255 / 0.75);
+  --tint-TUR: rgb(214 165 43 / 0.34);
+  --tint-RUS-hatch: #8d8470;
+
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #15161a;
-    --surface: #1f2026;
-    --surface-2: #292a31;
-    --text: #ecebe7;
-    --text-2: #b4b1a9;
-    --text-3: #85827b;
-    --border: #393a42;
-    --border-strong: #52535c;
-    --accent: #7fb0e0;
-    --accent-text: #0d1b29;
-    --accent-soft: #22303f;
-    --danger: #f2b8b5;
-    --danger-soft: #3c1d1b;
-    --warning: #f0c35b;
+  :root:not([data-theme="day"]) {
+    --bg: #16130f;
+    --surface: #201c16;
+    --surface-2: #2a251d;
+    --text: #efe6d2;
+    --text-2: #c2b59c;
+    --text-3: #9a8d76;
+    --border: #3a3328;
+    --border-strong: #5a4f40;
+    --accent: #d98b7e;
+    --accent-text: #1a0f0c;
+    --accent-soft: #3a211b;
+    --danger: #ef9b88;
+    --danger-soft: #3c1d17;
+    --warning: #e7c06a;
     --warning-soft: #3a2f14;
-    --success: #9ad29c;
-    --success-soft: #1e3320;
-    --map-land: #3b3729;
-    --map-sea: #1f3346;
-    --map-line: #8f8670;
-    --map-label: #d9d1bd;
-    --map-sc: #e8e4d8;
-    --map-impassable: #4a4639;
+    --success: #9cc79f;
+    --success-soft: #1d3020;
+    --map-land: #3a352b;
+    --map-sea: #1b2629;
+    --map-hatch: #5c7a82;
+    --map-hatch-opacity: 0.4;
+    --map-line: #6e6150;
+    --map-sea-line: #4f6a70;
+    --map-coast: #8a7a5e;
+    --map-label: #e8dcc2;
+    --map-label-2: #b9ab90;
+    --map-sea-label: #8fb0b8;
+    --map-impassable: #4a4336;
+    --map-sc: #201c16;
+    --map-sc-ink: #efe6d2;
+    --map-casing: #e8dcc2;
+    --map-fail: #ef8a76;
+    --map-select: #e6a093;
+    --tint-AUS: rgb(214 80 66 / 0.45);
+    --tint-ENG: rgb(82 120 220 / 0.45);
+    --tint-FRA: rgb(110 166 212 / 0.42);
+    --tint-GER: rgb(0 0 0 / 0.55);
+    --tint-ITA: rgb(84 160 96 / 0.42);
+    --tint-RUS: rgb(255 255 255 / 0.14);
+    --tint-TUR: rgb(224 178 56 / 0.42);
+    --tint-RUS-hatch: #8f846e;
     color-scheme: dark;
   }
+}
+
+:root[data-theme="night"] {
+  --bg: #16130f;
+  --surface: #201c16;
+  --surface-2: #2a251d;
+  --text: #efe6d2;
+  --text-2: #c2b59c;
+  --text-3: #9a8d76;
+  --border: #3a3328;
+  --border-strong: #5a4f40;
+  --accent: #d98b7e;
+  --accent-text: #1a0f0c;
+  --accent-soft: #3a211b;
+  --danger: #ef9b88;
+  --danger-soft: #3c1d17;
+  --warning: #e7c06a;
+  --warning-soft: #3a2f14;
+  --success: #9cc79f;
+  --success-soft: #1d3020;
+  --map-land: #3a352b;
+  --map-sea: #1b2629;
+  --map-hatch: #5c7a82;
+  --map-hatch-opacity: 0.4;
+  --map-line: #6e6150;
+  --map-sea-line: #4f6a70;
+  --map-coast: #8a7a5e;
+  --map-label: #e8dcc2;
+  --map-label-2: #b9ab90;
+  --map-sea-label: #8fb0b8;
+  --map-impassable: #4a4336;
+  --map-sc: #201c16;
+  --map-sc-ink: #efe6d2;
+  --map-casing: #e8dcc2;
+  --map-fail: #ef8a76;
+  --map-select: #e6a093;
+  --tint-AUS: rgb(214 80 66 / 0.45);
+  --tint-ENG: rgb(82 120 220 / 0.45);
+  --tint-FRA: rgb(110 166 212 / 0.42);
+  --tint-GER: rgb(0 0 0 / 0.55);
+  --tint-ITA: rgb(84 160 96 / 0.42);
+  --tint-RUS: rgb(255 255 255 / 0.14);
+  --tint-TUR: rgb(224 178 56 / 0.42);
+  --tint-RUS-hatch: #8f846e;
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -74,8 +165,24 @@
   --color-warning-soft: var(--warning-soft);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-newsreader), Georgia, serif;
+  --font-display: var(--font-fraunces), Georgia, serif;
+  --font-mono: var(--font-courier), "Courier New", monospace;
+}
+
+/* Square-ish corners everywhere: paper, not plastic. rounded-full stays round. */
+@theme {
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 3px;
+  --radius-xl: 4px;
+  --radius-2xl: 4px;
+  --radius-3xl: 6px;
+  /* Newsreader runs small next to a sans, so the small sizes step up a little. */
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --text-base: 1.0625rem;
+  --text-lg: 1.1875rem;
 }
 
 html,
@@ -85,7 +192,8 @@ body {
 }
 
 body {
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-family: var(--font-newsreader), Georgia, serif;
+  font-size: 17px;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -101,6 +209,24 @@ textarea {
 }
 .safe-bottom {
   padding-bottom: max(env(safe-area-inset-bottom), 12px);
+}
+
+/* A map plate: a double rule, like an engraved atlas page. */
+.plate {
+  border: 1px solid var(--text);
+  outline: 1px solid var(--text);
+  outline-offset: 3px;
+  margin: 4px;
+}
+
+/* Small caps headings ("Your units", "Dispatches"). */
+.rubric {
+  font-family: var(--font-newsreader), Georgia, serif;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-2);
 }
 
 @keyframes flash {

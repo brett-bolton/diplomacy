@@ -73,7 +73,7 @@ export function HistoryView({ view, code }: { view: GameView; code: string }) {
             <button
               key={k}
               onClick={() => setShow(k)}
-              className={`min-h-10 flex-1 rounded-full border text-sm ${show === k ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}
+              className={`min-h-10 flex-1 rounded-sm border text-[15px] ${show === k ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}
             >
               {k === "before" ? "Orders" : "Result"}
             </button>

@@ -157,19 +157,41 @@ export interface FullLabel {
 }
 
 /**
- * Advance widths of the app's font (Geist) at weight 600, as a share of the
- * font size, measured in the browser for every character the labels use.
- * The shorthand is drawn at 500, which is a little narrower.
+ * Advance widths of the map's font (Newsreader, optical size pinned at 12 on
+ * the board), as a share of the font size, measured in the browser for every
+ * character the labels use. Land is set in roman at weight 600; seas, and
+ * every shorthand on the table view, in italic at 500.
  */
-const WIDTH: Record<string, number> = {
-  " ": 0.26, "(": 0.31, ")": 0.31, "-": 0.42,
-  A: 0.71, B: 0.69, C: 0.72, D: 0.72, E: 0.61, F: 0.59, G: 0.73, H: 0.7, I: 0.28, K: 0.66, L: 0.56, M: 0.89, N: 0.73,
-  O: 0.76, P: 0.65, R: 0.69, S: 0.67, T: 0.59, U: 0.7, V: 0.7, W: 0.98, Y: 0.63,
-  a: 0.58, b: 0.61, c: 0.57, d: 0.61, e: 0.58, f: 0.36, g: 0.61, h: 0.6, i: 0.25, k: 0.58, l: 0.29, m: 0.88, n: 0.59,
-  o: 0.59, p: 0.61, r: 0.38, s: 0.54, t: 0.37, u: 0.6, v: 0.58, w: 0.84, y: 0.57,
+const ROMAN: Record<string, number> = {
+  " ": 0.23, "(": 0.33, ")": 0.33, "-": 0.39,
+  A: 0.81, B: 0.73, C: 0.75, D: 0.82, E: 0.72, F: 0.67, G: 0.81, H: 0.88, I: 0.41, K: 0.82, L: 0.68, M: 1.08, N: 0.83,
+  O: 0.82, P: 0.7, R: 0.76, S: 0.63, T: 0.75, U: 0.82, V: 0.79, W: 1.1, Y: 0.77,
+  a: 0.55, b: 0.62, c: 0.51, d: 0.63, e: 0.53, f: 0.42, g: 0.56, h: 0.64, i: 0.34, k: 0.64, l: 0.32, m: 0.95, n: 0.66,
+  o: 0.59, p: 0.64, r: 0.47, s: 0.47, t: 0.43, u: 0.63, v: 0.61, w: 0.85, y: 0.6,
 }
-/** Width of a line of text at font size f (unknown characters count as wide). */
-export const textWidth = (text: string, f: number) => [...text].reduce((w, c) => w + (WIDTH[c] ?? 0.9), 0) * f
+const ITALIC: Record<string, number> = {
+  " ": 0.24, "(": 0.31, ")": 0.31, "-": 0.37,
+  A: 0.74, B: 0.69, C: 0.72, D: 0.78, E: 0.68, F: 0.63, G: 0.78, H: 0.83, I: 0.38, K: 0.76, L: 0.62, M: 1.01, N: 0.79,
+  O: 0.79, P: 0.65, R: 0.7, S: 0.59, T: 0.69, U: 0.78, V: 0.72, W: 1, Y: 0.71,
+  a: 0.58, b: 0.54, c: 0.45, d: 0.58, e: 0.47, f: 0.37, g: 0.49, h: 0.58, i: 0.34, k: 0.56, l: 0.31, m: 0.89, n: 0.63,
+  o: 0.52, p: 0.59, r: 0.47, s: 0.42, t: 0.38, u: 0.61, v: 0.55, w: 0.78, y: 0.55,
+}
+
+/** How a label is set: "roman" (land) or "italic" (seas, and the shorthand under every name on the table view). */
+export type LabelStyle = "roman" | "italic"
+
+/** Width of a line of text at font size f in a label style (unknown characters count as wide). */
+export function textWidth(text: string, f: number, style: LabelStyle = "italic") {
+  const table = style === "italic" ? ITALIC : ROMAN
+  return [...text].reduce((w, c) => w + (table[c] ?? 1), 0) * f
+}
+
+/** The style a territory's name and phone shorthand are set in: roman on land, italic on the water. */
+const styleOf = (p: { kind?: string }): LabelStyle => (p.kind === "sea" ? "italic" : "roman")
+/** Width of a territory's name on the table view. */
+export const nameWidth = (p: { name: string; kind?: string }, f: number) => textWidth(p.name, f, styleOf(p))
+/** Width of a territory's shorthand on the phone map. */
+export const shortWidth = (p: { abbr: string; kind?: string }, f: number) => textWidth(p.abbr, f, styleOf(p))
 // Ink above and below the baseline, as a share of the font size (caps and descenders, with a little room).
 const INK_UP = 0.8
 const INK_DOWN = 0.24
@@ -178,7 +200,7 @@ const SC_GAP = 1 // between the shorthand and the supply-center marker
 const PAD = 0.3 // clear space kept around each row
 export const PIECE_MARGIN = 0.5
 
-type Territory = { name: string; abbr: string; supplyCenter?: boolean }
+type Territory = { name: string; abbr: string; kind?: string; supplyCenter?: boolean }
 
 /** The rows of a label stacked and centred on (cx, cy): the name at font size f, the shorthand at a. */
 export function stack(p: Territory, cx: number, cy: number, f: number, a: number) {
@@ -192,7 +214,7 @@ export function stack(p: Territory, cx: number, cy: number, f: number, a: number
   const scY = p.supplyCenter ? abbrTop + abbrH + SC_GAP + SC_RADIUS : undefined
   // The ink of each row (name, shorthand, marker), and the same with clear space around it.
   const ink: Rect[] = [
-    { x0: cx - textWidth(p.name, f) / 2, y0: top, x1: cx + textWidth(p.name, f) / 2, y1: top + nameH },
+    { x0: cx - nameWidth(p, f) / 2, y0: top, x1: cx + nameWidth(p, f) / 2, y1: top + nameH },
     { x0: cx - textWidth(`(${p.abbr})`, a) / 2, y0: abbrTop, x1: cx + textWidth(`(${p.abbr})`, a) / 2, y1: abbrTop + abbrH },
   ]
   if (scY !== undefined) ink.push({ x0: cx - SC_RADIUS, y0: scY - SC_RADIUS, x1: cx + SC_RADIUS, y1: scY + SC_RADIUS })

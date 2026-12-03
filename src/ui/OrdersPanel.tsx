@@ -8,10 +8,10 @@ import type { GameState } from "@/engine/phase"
 import { legalOrderOptions, type UnitOrderOptions } from "@/engine/orders/legal"
 import { locKey, type Coast, type Location, type Power, type ProvinceId, type Unit } from "@/engine/types"
 import type { DrawnOrder } from "@/map/Board"
-import { Board } from "@/map/Board"
+import { Board, PieceIcon } from "@/map/Board"
 import type { GameView } from "@/server/games"
 import { api } from "./api"
-import { Button, Card, Choice, ErrorText, Pill, Sheet } from "./kit"
+import { Button, Card, Choice, ChoiceList, ErrorText, Pill, Plate, SealIcon, Sheet, tabClass } from "./kit"
 import { abbr, newRequestId, orderNotation, orderPlain, placeName, placeWithAbbr, powerName, unitLabel, unitLabelFull, unitName, type AnyOrder } from "./text"
 
 type Drafts = Record<string, AnyOrder[]>
@@ -66,8 +66,10 @@ export function OrdersPanel({ view, code, onChanged }: { view: GameView; code: s
     return (
       <div className="space-y-3">
         <Card className="p-5">
-          <p className="font-semibold">🔒 Orders locked in</p>
-          <p className="mt-1 text-sm text-text-2">Nobody sees anyone&apos;s orders until every player has submitted.</p>
+          <p className="flex items-center gap-2 font-display text-xl font-semibold text-success">
+            <SealIcon /> Orders locked in
+          </p>
+          <p className="mt-1 text-sm italic text-text-2">Sealed. Nobody sees anyone&apos;s orders until every player has submitted.</p>
           <Waiting view={view} />
         </Card>
         <OrderList view={view} drafts={drafts} powers={required} />
@@ -100,23 +102,25 @@ export function OrdersPanel({ view, code, onChanged }: { view: GameView; code: s
     return (
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Review orders</h2>
+          <h2 className="font-display text-[22px] font-semibold">Review orders</h2>
           <Button variant="ghost" onClick={() => setStep("edit")}>
             Keep editing
           </Button>
         </div>
         <OrderList view={view} drafts={drafts} powers={required} />
-        <Button variant="primary" className="w-full" onClick={() => setStep("confirm")}>
+        <Button variant="primary" className="min-h-[50px] w-full" onClick={() => setStep("confirm")}>
+          <SealIcon />
           Submit orders
         </Button>
         <Sheet open={step === "confirm"} onClose={() => setStep("review")} title="Lock in your orders?">
-          <p className="text-[15px] text-text-2">
+          <p className="text-[17px] text-text-2">
             You can&apos;t change {required.length > 1 ? "any of these orders" : "these orders"} after locking them in.
             {required.length > 1 ? ` This locks in orders for ${required.map(powerName).join(", ")}.` : ""}
           </p>
           <ErrorText>{submitError}</ErrorText>
           <div className="mt-5 grid gap-2">
-            <Button variant="danger" disabled={submitting} onClick={submit}>
+            <Button variant="danger" className="min-h-[50px]" disabled={submitting} onClick={submit}>
+              <SealIcon />
               {submitting ? "Locking in…" : "Lock in orders"}
             </Button>
             <Button variant="ghost" onClick={() => setStep("review")}>
@@ -131,12 +135,13 @@ export function OrdersPanel({ view, code, onChanged }: { view: GameView; code: s
   return (
     <div className="space-y-3">
       {required.length > 1 ? (
-        <div className="flex gap-1.5 overflow-x-auto">
+        <div className="flex gap-[22px] overflow-x-auto border-b border-line px-1">
           {required.map((p) => (
             <button
               key={p}
               onClick={() => setActivePower(p)}
-              className={`min-h-10 rounded-full border px-3.5 text-sm ${p === power ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}
+              aria-current={p === power ? "true" : undefined}
+              className={tabClass(p === power)}
             >
               {powerName(p)}
             </button>
@@ -152,11 +157,11 @@ export function OrdersPanel({ view, code, onChanged }: { view: GameView; code: s
         <AdjustmentEditor key={power} state={state} power={power} orders={(drafts[power] ?? []) as AdjustmentOrder[]} onChange={(o) => setPowerOrders(power, o)} />
       )}
 
-      <div className="flex items-center justify-between gap-3 pt-1">
-        <p className="text-xs text-text-3" aria-live="polite">
+      <div className="sticky bottom-0 z-20 -mx-3 flex items-center justify-between gap-3 border-t border-text bg-bg px-3 py-3">
+        <p className="text-sm italic text-text-2" aria-live="polite">
           {saving === "saving" ? "Saving draft…" : saving === "saved" ? "Draft saved" : saving === "error" ? "" : "Drafts save as you go"}
         </p>
-        <Button variant="primary" onClick={() => setStep("review")}>
+        <Button variant="primary" className="min-h-[50px]" onClick={() => setStep("review")}>
           Review orders
         </Button>
       </div>
@@ -212,13 +217,13 @@ function OrderList({ view, drafts, powers }: { view: GameView; drafts: Drafts; p
         }
         return (
           <Card key={power} className="divide-y divide-line">
-            <p className="px-4 py-2.5 text-sm font-medium text-text-2">
+            <p className="rubric px-4 py-2.5">
               {powerName(power)} · {view.phase.label}
             </p>
             {rows.map((r) => (
               <div key={r.key} className="px-4 py-2.5">
-                <p className="font-mono text-sm">{r.notation}</p>
-                <p className="text-sm text-text-2">{r.plain}</p>
+                <p className="font-mono text-[16px] font-bold">{r.notation}</p>
+                <p className="text-[15px] text-text-2">{r.plain}</p>
                 {r.flag ? (
                   <div className="mt-1">
                     <Pill tone="warning">{r.flag}</Pill>
@@ -308,7 +313,7 @@ function MovementEditor({ view, power, orders, onChange }: { view: GameView; pow
 
   return (
     <div className="space-y-3">
-      <Card className="overflow-hidden">
+      <Plate>
         <Board
           units={units}
           owners={state.owners}
@@ -320,44 +325,47 @@ function MovementEditor({ view, power, orders, onChange }: { view: GameView; pow
           }}
           onProvinceClick={onMapClick}
         />
-      </Card>
+      </Plate>
 
-      <div className="flex items-baseline justify-between">
-        <h2 className="text-base font-semibold">Your units</h2>
+      <div className="flex items-baseline justify-between px-1 pt-2">
+        <h2 className="rubric">Your units</h2>
         <span className="text-sm text-text-2">
           {ordered} of {mine.length} ordered
         </span>
       </div>
-      <div className="space-y-2">
+      <ul className="border-t border-line">
         {mine.map((u) => {
           const o = orderFor(u.location.province)
           const opt = options.get(u.location.province)!
           return (
-            <button
-              key={u.location.province}
-              onClick={() => {
-                setSelected(u.location.province)
-                setStep({ kind: "action" })
-              }}
-              className={`flex min-h-14 w-full items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-left transition-colors ${
-                o ? "border-success bg-success-soft" : "border-line bg-surface hover:bg-surface-2"
-              }`}
-              aria-label={`${unitLabelFull(u)}: ${o ? orderPlain(o, units) : "not set, will hold"}`}
-            >
-              <span className="min-w-0">
-                <span className="block font-medium">{unitLabelFull(u)}</span>
-                <span className={`block text-sm ${o ? "font-medium text-success" : "text-text-2"}`}>{o ? orderPlain(o, units) : "Not set — will hold"}</span>
-                {!o ? <span className="block text-xs text-text-3">Can reach: {reachText(opt, true)}</span> : null}
-              </span>
-              <span className={o ? "text-lg text-success" : "text-text-3"} aria-hidden>
-                {o ? "✓" : "›"}
-              </span>
-            </button>
+            <li key={u.location.province} className="border-b border-line">
+              <button
+                onClick={() => {
+                  setSelected(u.location.province)
+                  setStep({ kind: "action" })
+                }}
+                className="flex min-h-14 w-full items-center gap-3 px-1 py-2.5 text-left transition-colors hover:bg-surface-2"
+                aria-label={`${unitLabelFull(u)}: ${o ? orderPlain(o, units) : "not set, will hold"}`}
+              >
+                <PieceIcon type={u.type} power={u.power} />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-mono text-[17px] font-bold leading-snug">{o ? orderNotation(o, units) : unitLabel(u)}</span>
+                  <span className="block text-[15px] text-text-2">
+                    {placeName(u.location)} —{" "}
+                    {o ? orderPlain(o, units).replace(/^./, (c) => c.toLowerCase()) : <span className="italic text-accent">not written yet, it will hold</span>}
+                  </span>
+                  {!o ? <span className="block text-[13px] text-text-3">Can reach: {reachText(opt, true)}</span> : null}
+                </span>
+                <span className={o ? "text-lg text-success" : "text-xl text-accent"} aria-hidden>
+                  {o ? "✓" : "›"}
+                </span>
+              </button>
+            </li>
           )
         })}
-      </div>
+      </ul>
 
-      <Sheet open={!!sel} onClose={() => setSelected(null)} title={sel ? unitName(sel) : ""}>
+      <Sheet open={!!sel} onClose={() => setSelected(null)} title={sel ? placeName(sel.location) : ""} eyebrow={sel ? (sel.type === "A" ? "Army" : "Fleet") : undefined}>
         {sel && opt ? (
           <UnitSheet
             unit={sel}
@@ -404,7 +412,7 @@ export function UnitSheet({
     return u ? `${u.type === "A" ? "Army" : "Fleet"} in ${placeName(u.location)} (${powerName(u.power)})` : placeName(p)
   }
   const back = (
-    <button className="mb-3 text-sm text-accent" onClick={() => setStep({ kind: "action" })}>
+    <button className="mb-2 min-h-9 text-[15px] text-accent" onClick={() => setStep({ kind: "action" })}>
       ‹ Back
     </button>
   )
@@ -412,7 +420,7 @@ export function UnitSheet({
   if (step.kind === "action") {
     const supportable = new Set([...opt.supportHolds, ...opt.supportMoves.map((s) => s.from)])
     return (
-      <div className="grid gap-2">
+      <ChoiceList>
         <Choice onClick={() => setOrder({ kind: "hold", unit: here })}>Hold</Choice>
         <Choice onClick={() => setStep({ kind: "move" })} hint={`${opt.moves.length} places`}>
           Move
@@ -425,9 +433,9 @@ export function UnitSheet({
             Convoy
           </Choice>
         ) : unit.type === "F" ? (
-          <p className="px-1 text-xs text-text-3">Convoy isn&apos;t available: only a fleet in a sea space on a possible route can convoy.</p>
+          <p className="px-1 py-2 text-[13px] italic text-text-3">Convoy isn&apos;t available: only a fleet in a sea space on a possible route can convoy.</p>
         ) : null}
-      </div>
+      </ChoiceList>
     )
   }
 
@@ -435,14 +443,14 @@ export function UnitSheet({
     return (
       <div>
         {back}
-        <p className="mb-2 text-sm text-text-2">Only places this unit can legally reach are listed. You can also tap them on the map.</p>
-        <div className="grid gap-2">
+        <p className="mb-2 text-sm italic text-text-2">Only places this unit can legally reach are listed. You can also tap them on the map.</p>
+        <ChoiceList>
           {opt.moves.map((m) => (
             <Choice key={locKey(m.to)} onClick={() => chooseMove(m.to, !!m.convoyPossible)} hint={m.convoyOnly ? "by convoy" : abbr(m.to.province)}>
               {placeName(m.to)}
             </Choice>
           ))}
-        </div>
+        </ChoiceList>
       </div>
     )
   }
@@ -452,12 +460,12 @@ export function UnitSheet({
       <div>
         {back}
         <p className="mb-3 text-[15px]">How should the army get to {placeName(step.to)}?</p>
-        <div className="grid gap-2">
+        <ChoiceList>
           <Choice onClick={() => setOrder({ kind: "move", unit: here, to: step.to })}>Over land</Choice>
           <Choice onClick={() => setOrder({ kind: "move", unit: here, to: step.to, viaConvoy: true })} hint="needs a fleet to convoy it">
             By convoy
           </Choice>
-        </div>
+        </ChoiceList>
       </div>
     )
   }
@@ -467,15 +475,15 @@ export function UnitSheet({
     return (
       <div>
         {back}
-        <p className="mb-2 text-sm text-text-2">Which unit are you supporting? Only units this unit can help are listed, including other powers&apos;.</p>
-        <div className="grid gap-2">
+        <p className="mb-2 text-sm italic text-text-2">Which unit are you supporting? Only units this unit can help are listed, including other powers&apos;.</p>
+        <ChoiceList>
           {froms.length === 0 ? <p className="text-sm text-text-3">No support is possible from here.</p> : null}
           {froms.map((p) => (
             <Choice key={p} onClick={() => setStep({ kind: "support-target", from: p })}>
               {label(p)}
             </Choice>
           ))}
-        </div>
+        </ChoiceList>
       </div>
     )
   }
@@ -485,11 +493,11 @@ export function UnitSheet({
     const tos = opt.supportMoves.filter((s) => s.from === from).map((s) => s.to)
     return (
       <div>
-        <button className="mb-3 text-sm text-accent" onClick={() => setStep({ kind: "support-unit" })}>
+        <button className="mb-2 min-h-9 text-[15px] text-accent" onClick={() => setStep({ kind: "support-unit" })}>
           ‹ Back
         </button>
-        <p className="mb-2 text-sm text-text-2">Support the {label(from)} to do what?</p>
-        <div className="grid gap-2">
+        <p className="mb-2 text-sm italic text-text-2">Support the {label(from)} to do what?</p>
+        <ChoiceList>
           {opt.supportHolds.includes(from) ? (
             <Choice onClick={() => setOrder({ kind: "support-hold", unit: here, target: from })}>Hold in {placeName(from)}</Choice>
           ) : null}
@@ -498,8 +506,8 @@ export function UnitSheet({
               Move to {placeName(to)}
             </Choice>
           ))}
-        </div>
-        <p className="mt-3 text-xs text-text-3">The support only counts if that unit is actually ordered to do this.</p>
+        </ChoiceList>
+        <p className="mt-3 text-[13px] italic text-text-3">The support only counts if that unit is actually ordered to do this.</p>
       </div>
     )
   }
@@ -509,14 +517,14 @@ export function UnitSheet({
     return (
       <div>
         {back}
-        <p className="mb-2 text-sm text-text-2">Which army are you convoying?</p>
-        <div className="grid gap-2">
+        <p className="mb-2 text-sm italic text-text-2">Which army are you convoying?</p>
+        <ChoiceList>
           {armies.map((p) => (
             <Choice key={p} onClick={() => setStep({ kind: "convoy-dest", from: p })}>
               {label(p)}
             </Choice>
           ))}
-        </div>
+        </ChoiceList>
       </div>
     )
   }
@@ -525,11 +533,11 @@ export function UnitSheet({
   const from = step.from
   return (
     <div>
-      <button className="mb-3 text-sm text-accent" onClick={() => setStep({ kind: "convoy-army" })}>
+      <button className="mb-2 min-h-9 text-[15px] text-accent" onClick={() => setStep({ kind: "convoy-army" })}>
         ‹ Back
       </button>
-      <p className="mb-2 text-sm text-text-2">Convoy the {label(from)} to where?</p>
-      <div className="grid gap-2">
+      <p className="mb-2 text-sm italic text-text-2">Convoy the {label(from)} to where?</p>
+      <ChoiceList>
         {opt.convoys
           .filter((c) => c.from === from)
           .map((c) => (
@@ -537,7 +545,7 @@ export function UnitSheet({
               {placeName(c.to)}
             </Choice>
           ))}
-      </div>
+      </ChoiceList>
     </div>
   )
 }
@@ -589,7 +597,7 @@ export function RetreatEditor({
     <div className="space-y-3">
       {showMap ? (
         <>
-          <Card className="overflow-hidden">
+          <Plate>
             <Board
               units={state.units}
               owners={state.owners}
@@ -597,8 +605,8 @@ export function RetreatEditor({
               orders={orders.filter((o) => o.kind === "retreat").map((o) => toDrawn(o, power, mine.map((d) => d.unit)))}
               highlight={{ targets: mine.flatMap((d) => d.retreatOptions.map(locKey)) }}
             />
-          </Card>
-          <h2 className="text-base font-semibold">Units that must retreat</h2>
+          </Plate>
+          <h2 className="rubric px-1 pt-2">Units that must retreat</h2>
         </>
       ) : null}
       {mine.map((d) => {
@@ -606,7 +614,7 @@ export function RetreatEditor({
         const o = orders.find((x) => x.unit === here)
         return (
           <Card key={here} className="p-4" tone={o ? "success" : "default"}>
-            <p className="font-medium">
+            <p className="font-display text-lg font-semibold">
               {unitName(d.unit)}
               {o ? (
                 <span className="ml-2 text-success" aria-label="order set">
@@ -614,10 +622,10 @@ export function RetreatEditor({
                 </span>
               ) : null}
             </p>
-            <p className="mb-3 text-sm text-text-2">
+            <p className="mb-3 text-sm italic text-text-2">
               {d.retreatOptions.length ? "Choose where it retreats, or disband it." : "No retreat possible — it will be disbanded."}
             </p>
-            <div className="grid gap-2">
+            <ChoiceList>
               {d.retreatOptions.map((loc) => (
                 <Choice
                   key={locKey(loc)}
@@ -633,7 +641,7 @@ export function RetreatEditor({
                   Disband
                 </Choice>
               ) : null}
-            </div>
+            </ChoiceList>
           </Card>
         )
       })}
@@ -689,12 +697,12 @@ export function AdjustmentEditor({
     return (
       <div className="space-y-3">
         {showMap ? (
-          <Card className="overflow-hidden">
+          <Plate>
             <Board units={[...state.units, ...planned]} owners={state.owners} highlight={{ targets: sites }} />
-          </Card>
+          </Plate>
         ) : null}
         <Card className="p-4">
-          <p className="font-medium">
+          <p className="font-display text-lg font-semibold">
             {who ?? "You"} may build {delta} unit{delta > 1 ? "s" : ""}
           </p>
           <p className="text-sm text-text-2">
@@ -727,14 +735,15 @@ export function AdjustmentEditor({
                 {pr.kind === "inland" ? <span className="ml-2 text-xs font-normal text-text-3">inland — armies only</span> : null}
               </p>
               <div className="grid grid-cols-2 gap-2" role="group" aria-label={`Build in ${pr.name}`}>
-                <Choice selected={!b} onClick={() => choose(p, null)}>
+                <Choice boxed selected={!b} onClick={() => choose(p, null)}>
                   Nothing
                 </Choice>
-                <Choice selected={b?.unitType === "A"} onClick={() => choose(p, { unitType: "A" })}>
+                <Choice boxed selected={b?.unitType === "A"} onClick={() => choose(p, { unitType: "A" })}>
                   Army
                 </Choice>
                 {fleetOptions.map((f) => (
                   <Choice
+                    boxed
                     key={f.label}
                     selected={b?.unitType === "F" && (b.at.coast ?? undefined) === f.coast}
                     onClick={() => isValidUnitLocation("F", f.coast ? { province: p, coast: f.coast } : { province: p }) && choose(p, { unitType: "F", coast: f.coast })}
@@ -762,7 +771,7 @@ export function AdjustmentEditor({
   return (
     <div className="space-y-3">
       <Card className="p-4">
-        <p className="font-medium">
+        <p className="font-display text-lg font-semibold">
           {who ?? "You"} must disband {need} unit{need > 1 ? "s" : ""}
         </p>
         <p className="text-sm text-text-2">
@@ -774,7 +783,7 @@ export function AdjustmentEditor({
           </p>
         ) : null}
       </Card>
-      <div className="grid gap-2">
+      <ChoiceList>
         {state.units
           .filter((u) => u.power === power)
           .map((u) => (
@@ -782,7 +791,7 @@ export function AdjustmentEditor({
               {unitName(u)}
             </Choice>
           ))}
-      </div>
+      </ChoiceList>
     </div>
   )
 }

@@ -21,7 +21,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { PROVINCES } from "../src/engine/map/standard"
 import { DECOR_PATHS, DISLODGED_OFFSET, LABEL_FONT_SIZE, LABELS, PROVINCE_PATHS, SC_MARKERS, SC_RADIUS, UNIT_ANCHORS, UNIT_RADIUS, VIEWBOX } from "../src/map/geometry"
-import { Grid, inside, overlaps, pathRings, pieceBox, ringBox, stack, textWidth, type Pt, type Rect } from "../src/map/labels"
+import { Grid, inside, overlaps, pathRings, pieceBox, ringBox, shortWidth, stack, type Pt, type Rect } from "../src/map/labels"
 
 /** Names never get bigger than this, even in the largest territories. */
 const NAME_MAX = 8
@@ -96,7 +96,7 @@ const water = DECOR_PATHS.filter((d) => d.kind === "water").map((d) => pathRings
 const phoneLabel = Object.fromEntries(
   ids.map((id) => {
     const l = LABELS[id]
-    const hw = textWidth(PROVINCES[id].abbr, LABEL_FONT_SIZE) / 2
+    const hw = shortWidth(PROVINCES[id], LABEL_FONT_SIZE) / 2
     const hh = (0.72 * LABEL_FONT_SIZE) / 2
     return [id, { x0: l.x - hw, y0: l.y - hh, x1: l.x + hw, y1: l.y + hh }]
   }),
@@ -217,8 +217,9 @@ function layout(a: number) {
     }
 
     if (!best) {
+      // One territory that can't hold its label sinks this shorthand size; stop here rather than lay out the rest.
       unfit.push(id)
-      continue
+      break
     }
     Object.assign(anchors, pos)
     labels[id] = best
@@ -262,7 +263,8 @@ const tryA = (a: number) => {
   const first = tryA(lo)
   if (first.unfit.length) throw new Error("Even a small shorthand doesn't fit every territory")
   chosen = { a: lo, result: first }
-  while (hi - lo > 0.1) {
+  // Stop once the bounds are a step (0.1) apart: compare in tenths, since 3.6 - 3.5 > 0.1 in floating point.
+  while (Math.round((hi - lo) * 10) > 1) {
     const mid = round((lo + hi) / 2)
     const r = tryA(mid)
     if (r.unfit.length) hi = mid

@@ -30,7 +30,7 @@ export function BoardSetting({ view, code, onChanged }: { view: GameView; code: 
   return (
     <Card className="space-y-2 p-4">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="board-setting" className="font-semibold">
+        <h2 id="board-setting" className="font-display text-lg font-semibold">
           Playing on a physical board
         </h2>
         <button

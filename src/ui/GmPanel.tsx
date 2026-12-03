@@ -37,7 +37,7 @@ export function GmPanel({ view, code, serverNow, onChanged }: { view: GameView; 
   return (
     <div className="space-y-3">
       <Card className="p-4">
-        <h2 className="text-base font-semibold">Turn timer</h2>
+        <h2 className="font-display text-lg font-semibold">Turn timer</h2>
         {!open ? (
           <p className="mt-1 text-sm text-text-2">The game is over.</p>
         ) : running ? (
@@ -94,7 +94,7 @@ export function GmPanel({ view, code, serverNow, onChanged }: { view: GameView; 
       </Card>
 
       <Card className="p-4">
-        <h2 className="text-base font-semibold">Who has submitted</h2>
+        <h2 className="font-display text-lg font-semibold">Who has submitted</h2>
         <p className="text-sm text-text-2">You see who&apos;s done, never what they ordered.</p>
         <ul className="mt-3 divide-y divide-line">
           {required.length === 0 ? <li className="py-2 text-sm text-text-2">Nobody needs to order right now.</li> : null}
