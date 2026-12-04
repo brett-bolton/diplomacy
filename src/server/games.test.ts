@@ -90,17 +90,6 @@ describe("creating and joining", () => {
     )
   })
 
-  it("checks the passphrase when one is configured", async () => {
-    process.env.GAME_CREATE_PASSPHRASE = "secret"
-    try {
-      const parts = [{ name: "A", seat: 0, isGameMaster: true }, { name: "B", seat: 1, isGameMaster: false }]
-      await expectError(createGame(db, { name: "x", playerCount: 2, participants: parts, passphrase: "nope" }), 403)
-      await expect(createGame(db, { name: "x", playerCount: 2, participants: parts, passphrase: "secret" })).resolves.toBeTruthy()
-    } finally {
-      delete process.env.GAME_CREATE_PASSPHRASE
-    }
-  })
-
   it("join tokens work once; reset signs the old phone out", async () => {
     const { code, creator } = await sevenPlayerGame()
     const view = await getView(db, code, creator)

@@ -79,7 +79,6 @@ export interface NewParticipant {
 export type CreatorSeat = { participant: number } | { name: string; role: "player" | "gm" }
 
 export interface CreateGameInput {
-  passphrase?: string
   name: string
   /** names (default): every seat named now, each with a one-time link. lobby: people join with one invite link first. */
   mode?: "names" | "lobby"
@@ -142,8 +141,6 @@ async function freeGameCode(tx: Tx): Promise<string> {
 }
 
 export async function createGame(db: Db, input: CreateGameInput): Promise<{ code: string; creatorToken: string; deviceToken?: string }> {
-  const required = process.env.GAME_CREATE_PASSPHRASE
-  if (required && input.passphrase !== required) fail(403, "That passphrase isn't right.")
   const name = input.name?.trim() || "Diplomacy"
   if (name.length > 60) fail(400, "Keep the game name under 60 characters.")
   if (input.mode === "lobby") return createLobby(db, input, name)

@@ -32,7 +32,6 @@ npm run typecheck
 - **Database:** Neon Postgres. `production` branch for the live app, `dev` branch for local work and Vercel previews. Tests use PGlite (in-process Postgres), so they need no network.
 - **Schema changes:** edit `src/server/schema.ts`, run `npm run db:generate`, then `npm run db:migrate` against `dev`. Before deploying, migrate `production` too.
 - **Secrets:** `.env.local` is git-ignored and filled by `neon env pull` / `vercel env pull`. Never commit connection strings.
-- **Optional:** set `GAME_CREATE_PASSPHRASE` (locally and in Vercel) so only your group can create games.
 
 ## Deploying
 

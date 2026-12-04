@@ -8,22 +8,17 @@ import { Segmented, inputCls } from "@/ui/NewGameParts"
 
 export default function NewGame() {
   const [name, setName] = useState("")
-  const [passphrase, setPassphrase] = useState("")
   const [isPrivate, setIsPrivate] = useState(false)
   const [mode, setMode] = useState<"names" | "lobby">("names")
-  const common = { name, passphrase, isPrivate }
+  const common = { name, isPrivate }
 
   // The cards both ways of setting up share; each form puts them first.
   const head = (
     <>
-      <Card className="space-y-3 p-4">
+      <Card className="p-4">
         <label className="block">
           <span className="text-sm text-text-2">Game name</span>
           <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Friday night" maxLength={60} />
-        </label>
-        <label className="block">
-          <span className="text-sm text-text-2">Group passphrase (if your group set one)</span>
-          <input className={inputCls} type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} autoComplete="off" />
         </label>
       </Card>
 

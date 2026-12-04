@@ -26,7 +26,6 @@ export function NewGameLobby({ common, head }: { common: CommonFields; head: Rea
   function input() {
     return {
       name: common.name.trim() || "Diplomacy",
-      passphrase: common.passphrase || undefined,
       private: common.isPrivate,
       mode: "lobby" as const,
       playerCount: countMode === "fixed" ? count : null,

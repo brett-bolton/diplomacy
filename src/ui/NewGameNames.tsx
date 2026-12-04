@@ -71,7 +71,6 @@ export function NewGameNames({ common, head }: { common: CommonFields; head: Rea
     if (gmMode === "other") participants.push({ name: gmName.trim(), seat: null, isGameMaster: true })
     return {
       name: common.name.trim() || "Diplomacy",
-      passphrase: common.passphrase || undefined,
       private: common.isPrivate,
       mode: "names" as const,
       playerCount: count,
