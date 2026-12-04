@@ -2,7 +2,11 @@
 
 A phone-first companion app for playing *Diplomacy* at the table, with or without the physical board.
 
-- Players submit orders privately from their phones (join by QR code, no install).
+- Players submit orders privately from their phones (no install). There are two ways to set up a game:
+  - **Names first:** the creator names the player for each empire, and each person gets a one-time link, shown as a QR code or sent by text or email from the creator's phone.
+  - **Join first:** the creator shares one invite link or QR code. People join and enter their names, then powers are picked by the players, dealt at random, or assigned by the creator. The number of players is chosen up front or set by how many join, and the creator starts the game.
+
+  Either way, the creator can play, be a game master who doesn't play, or just set the game up.
 - Orders are built from lists of legal options and locked in with a 2-step submit.
 - An optional turn timer is run by the game master.
 - Orders are adjudicated per the 5th edition (2008) rulebook, verified against the DATC test suite, with a plain-English explanation for every result.

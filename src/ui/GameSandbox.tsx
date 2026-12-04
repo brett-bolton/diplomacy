@@ -15,6 +15,7 @@ import { POWER_COLORS } from "@/map/colors"
 import { Board, type DrawnOrder } from "@/map/Board"
 import { drawnForRecord, Results } from "./HistoryView"
 import { Button, Card, Sheet } from "./kit"
+import { MapLayout } from "./layout"
 import { AdjustmentEditor, reachText, RetreatEditor, toDrawn, UnitSheet } from "./OrdersPanel"
 import { orderPlain, powerName, unitLabelFull, unitName, type AnyOrder } from "./text"
 import { useOrderPicker } from "./useOrderPicker"
@@ -94,34 +95,41 @@ export function GameSandbox({ game, myOrders, intro }: { game: GameState; myOrde
     const { records, next } = outcome
     const first = records[0]
     return (
-      <div className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h1 className="font-display text-[26px] font-semibold leading-tight">Results</h1>
-            <p className="text-sm text-text-2">{records.map(sandboxLabel).join(" → ")}</p>
-          </div>
-          <Button variant="ghost" onClick={() => setOutcome(null)}>
-            Edit orders
-          </Button>
-        </div>
-        <div className="flex gap-1.5">
-          {(["orders", "result"] as const).map((k) => (
-            <button
-              key={k}
-              onClick={() => setShow(k)}
-              className={`min-h-10 flex-1 rounded-sm border text-[15px] ${show === k ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}
-            >
-              {k === "orders" ? "Orders" : "Result"}
-            </button>
-          ))}
-        </div>
-        <Card className="overflow-hidden">
-          {show === "orders" ? (
-            <Board key="orders" units={first.before.units} owners={first.before.owners} dislodged={first.before.dislodged.map((d) => d.unit)} orders={drawnForRecord(first)} />
-          ) : (
-            <Board key="result" units={next.units} owners={next.owners} dislodged={next.dislodged.map((d) => d.unit)} />
-          )}
-        </Card>
+      <MapLayout
+        top={
+          <>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h1 className="font-display text-[26px] font-semibold leading-tight">Results</h1>
+                <p className="text-sm text-text-2">{records.map(sandboxLabel).join(" → ")}</p>
+              </div>
+              <Button variant="ghost" onClick={() => setOutcome(null)}>
+                Edit orders
+              </Button>
+            </div>
+            <div className="flex gap-1.5">
+              {(["orders", "result"] as const).map((k) => (
+                <button
+                  key={k}
+                  onClick={() => setShow(k)}
+                  className={`min-h-10 flex-1 rounded-sm border text-[15px] ${show === k ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}
+                >
+                  {k === "orders" ? "Orders" : "Result"}
+                </button>
+              ))}
+            </div>
+          </>
+        }
+        map={
+          <Card className="overflow-hidden">
+            {show === "orders" ? (
+              <Board key="orders" units={first.before.units} owners={first.before.owners} dislodged={first.before.dislodged.map((d) => d.unit)} orders={drawnForRecord(first)} />
+            ) : (
+              <Board key="result" units={next.units} owners={next.owners} dislodged={next.dislodged.map((d) => d.unit)} />
+            )}
+          </Card>
+        }
+      >
         {records.map((r, i) => (
           <div key={i} className="space-y-3">
             {records.length > 1 ? <h2 className="pt-1 font-display text-lg font-semibold">{sandboxLabel(r)}</h2> : null}
@@ -142,7 +150,7 @@ export function GameSandbox({ game, myOrders, intro }: { game: GameState; myOrde
             <p className="text-center text-xs text-text-3">Continuing keeps the units where they ended up, ready for the next set of orders.</p>
           </>
         )}
-      </div>
+      </MapLayout>
     )
   }
 
@@ -170,27 +178,32 @@ export function GameSandbox({ game, myOrders, intro }: { game: GameState; myOrde
   const adjustPowers = POWERS.filter((p) => !unplayed.has(p) && adjustmentDelta(p, owners, units) !== 0)
 
   return (
-    <div className="space-y-3">
-      <div>
-        <h1 className="font-display text-[26px] font-semibold leading-tight">Sandbox</h1>
-        <p className="text-sm text-text-2">{intro}</p>
-      </div>
+    <MapLayout
+      top={
+        <>
+          <div>
+            <h1 className="font-display text-[26px] font-semibold leading-tight">Sandbox</h1>
+            <p className="text-sm text-text-2">{intro}</p>
+          </div>
 
-      <Card className="p-3">
-        <p className="font-semibold">{label}</p>
-        <p className="text-xs text-text-3">
-          {state.phase === "movement"
-            ? "Give orders to any power's units. Adjudicate to see what happens and move on."
-            : state.phase === "retreat"
-              ? "Choose where each dislodged unit retreats, or disband it. Adjudicate to move on."
-              : "Choose builds and disbands for each power. Adjudicate to move on to Spring."}
-        </p>
-      </Card>
-
-      <Card className="overflow-hidden">
-        <Board units={map.units} owners={state.owners} dislodged={map.dislodged} orders={map.drawn} highlight={map.highlight} onProvinceClick={state.phase === "movement" ? picker.onMapClick : undefined} />
-      </Card>
-
+          <Card className="p-3">
+            <p className="font-semibold">{label}</p>
+            <p className="text-xs text-text-3">
+              {state.phase === "movement"
+                ? "Give orders to any power's units. Adjudicate to see what happens and move on."
+                : state.phase === "retreat"
+                  ? "Choose where each dislodged unit retreats, or disband it. Adjudicate to move on."
+                  : "Choose builds and disbands for each power. Adjudicate to move on to Spring."}
+            </p>
+          </Card>
+        </>
+      }
+      map={
+        <Card className="overflow-hidden">
+          <Board units={map.units} owners={state.owners} dislodged={map.dislodged} orders={map.drawn} highlight={map.highlight} onProvinceClick={state.phase === "movement" ? picker.onMapClick : undefined} />
+        </Card>
+      }
+    >
       {state.phase === "movement"
         ? movementPowers.map((p) => (
             <Card key={p} className="p-3">
@@ -259,6 +272,6 @@ export function GameSandbox({ game, myOrders, intro }: { game: GameState; myOrde
       <Sheet open={!!sel} onClose={picker.close} title={sel ? `${powerName(sel.power)} · ${unitName(sel)}` : ""}>
         {sel && opt ? <UnitSheet unit={sel} opt={opt} units={units} step={step} setStep={setStep} setOrder={picker.setOrder} chooseMove={picker.chooseMove} /> : null}
       </Sheet>
-    </div>
+    </MapLayout>
   )
 }

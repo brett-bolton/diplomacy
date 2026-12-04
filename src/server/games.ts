@@ -25,9 +25,9 @@ import {
   type PhaseRecord,
 } from "@/engine/phase"
 import { POWERS, type Power, type ProvinceId } from "@/engine/types"
-import { variant } from "@/engine/variants"
+import { variant, type Variant } from "@/engine/variants"
 import type { Db, Tx } from "./db"
-import { games, orderSets, participants, phases } from "./schema"
+import { games, orderSets, participants, phases, type LobbySettings } from "./schema"
 import { hashToken, newGameCode, newId, newToken, now, secureRandom } from "./tokens"
 
 export class GameError extends Error {
@@ -71,80 +71,177 @@ export interface NewParticipant {
   isGameMaster: boolean
 }
 
+/**
+ * Who the creator is, so their phone is linked straight away. Names first: an
+ * index into `participants`. Join first: their name, as a player or as a game
+ * master who doesn't play. Leave it out to only set the game up (observer).
+ */
+export type CreatorSeat = { participant: number } | { name: string; role: "player" | "gm" }
+
 export interface CreateGameInput {
   passphrase?: string
   name: string
-  playerCount: number
-  participants: NewParticipant[]
+  /** names (default): every seat named now, each with a one-time link. lobby: people join with one invite link first. */
+  mode?: "names" | "lobby"
+  /** Names first: 2–7. Lobby: 2–7 fixed up front, or null to decide by how many join. */
+  playerCount?: number | null
+  /** Names first only. */
+  participants?: NewParticipant[]
+  /** Names first only: a game already in progress. */
   custom?: CustomPosition
   /** Board features (the "Update the board" checklist). Default: on. */
   physicalBoard?: boolean
+  /** Lobby only: how powers are handed out. Default: players pick. */
+  assignment?: LobbySettings["assignment"]
+  creator?: CreatorSeat
 }
 
-export async function createGame(db: Db, input: CreateGameInput): Promise<{ code: string; creatorToken: string }> {
-  const required = process.env.GAME_CREATE_PASSPHRASE
-  if (required && input.passphrase !== required) fail(403, "That passphrase isn't right.")
-  if (!Number.isInteger(input.playerCount) || input.playerCount < 2 || input.playerCount > 7) fail(400, "Choose 2 to 7 players.")
-  const v = variant(input.playerCount)
-  const name = input.name?.trim() || "Diplomacy"
-  if (name.length > 60) fail(400, "Keep the game name under 60 characters.")
+const ASSIGNMENTS: LobbySettings["assignment"][] = ["pick", "random", "creator"]
+const NOT_STARTED = "The game hasn't started yet."
 
-  const seats = input.participants.filter((p) => p.seat !== null).map((p) => p.seat!)
+function checkName(raw: unknown): string {
+  const n = typeof raw === "string" ? raw.trim() : ""
+  if (!n || n.length > 40) fail(400, "Each name must be 1–40 characters.")
+  return n
+}
+
+function checkCount(n: unknown): number {
+  if (!Number.isInteger(n) || (n as number) < 2 || (n as number) > 7) fail(400, "Choose 2 to 7 players.")
+  return n as number
+}
+
+/** Every seat filled exactly once, exactly one game master, and nobody else without a seat. */
+function checkSeats(v: Variant, people: { seat: number | null; isGameMaster: boolean }[]) {
+  const seats = people.filter((p) => p.seat !== null).map((p) => p.seat!)
   for (let i = 0; i < v.seats.length; i++) {
     if (seats.filter((s) => s === i).length !== 1) fail(400, "Every seat needs exactly one player.")
   }
   if (seats.length !== v.seats.length || seats.some((s) => s < 0 || s >= v.seats.length)) fail(400, "Every seat needs exactly one player.")
-  const gms = input.participants.filter((p) => p.isGameMaster)
-  if (gms.length !== 1) fail(400, "Choose exactly one game master.")
-  if (input.participants.some((p) => p.seat === null && !p.isGameMaster)) fail(400, "Everyone without a seat must be the game master.")
-  for (const p of input.participants) {
-    const n = p.name?.trim()
-    if (!n || n.length > 40) fail(400, "Each name must be 1–40 characters.")
+  if (people.filter((p) => p.isGameMaster).length !== 1) fail(400, "Choose exactly one game master.")
+  if (people.some((p) => p.seat === null && !p.isGameMaster)) fail(400, "Everyone without a seat must be the game master.")
+}
+
+async function openFirstPhase(tx: Tx, gameId: string, state: GameState) {
+  const [phase] = await tx
+    .insert(phases)
+    .values({ gameId, seq: 0, year: state.year, season: state.season, phase: state.phase, state })
+    .returning({ id: phases.id })
+  await tx.update(games).set({ currentPhaseId: phase.id }).where(eq(games.id, gameId))
+}
+
+async function freeGameCode(tx: Tx): Promise<string> {
+  let code = newGameCode()
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const clash = await tx.select({ id: games.id }).from(games).where(eq(games.code, code))
+    if (!clash.length) break
+    code = newGameCode()
   }
+  return code
+}
+
+export async function createGame(db: Db, input: CreateGameInput): Promise<{ code: string; creatorToken: string; deviceToken?: string }> {
+  const required = process.env.GAME_CREATE_PASSPHRASE
+  if (required && input.passphrase !== required) fail(403, "That passphrase isn't right.")
+  const name = input.name?.trim() || "Diplomacy"
+  if (name.length > 60) fail(400, "Keep the game name under 60 characters.")
+  if (input.mode === "lobby") return createLobby(db, input, name)
+  if (input.mode !== undefined && input.mode !== "names") fail(400, "Choose how players get in.")
+
+  const playerCount = checkCount(input.playerCount)
+  const v = variant(playerCount)
+  const people = Array.isArray(input.participants) ? input.participants : []
+  checkSeats(v, people)
+  for (const p of people) checkName(p.name)
+  const creator = input.creator
+  if (creator && !("participant" in creator && Number.isInteger(creator.participant) && creator.participant >= 0 && creator.participant < people.length)) {
+    fail(400, "Choose which player you are, or that you're not playing.")
+  }
+  const creatorIndex = creator && "participant" in creator ? creator.participant : -1
 
   let state: GameState
   if (input.custom) {
-    const check = checkCustomPosition(input.custom, input.playerCount)
+    const check = checkCustomPosition(input.custom, playerCount)
     if (check.errors.length) fail(400, check.errors.join(" "))
-    state = customGame(input.playerCount, input.custom)
+    state = customGame(playerCount, input.custom)
   } else {
-    state = newGame(input.playerCount)
+    state = newGame(playerCount)
   }
 
   const creatorToken = newToken()
+  const deviceToken = creatorIndex >= 0 ? newToken() : undefined
   const gameId = newId()
-  let code = newGameCode()
-  await db.transaction(async (tx) => {
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const clash = await tx.select({ id: games.id }).from(games).where(eq(games.code, code))
-      if (!clash.length) break
-      code = newGameCode()
-    }
+  const code = await db.transaction(async (tx) => {
+    const code = await freeGameCode(tx)
     await tx.insert(games).values({
       id: gameId,
       code,
       name,
-      playerCount: input.playerCount,
+      playerCount,
       startKind: input.custom ? "custom" : "standard",
       physicalBoard: input.physicalBoard ?? true,
       creatorTokenHash: hashToken(creatorToken),
     })
     await tx.insert(participants).values(
-      input.participants.map((p) => ({
+      people.map((p, i) => ({
         id: newId(),
         gameId,
         displayName: p.name.trim(),
         seat: p.seat,
         isGameMaster: p.isGameMaster,
+        plays: p.seat !== null,
+        ...(i === creatorIndex ? { deviceTokenHash: hashToken(deviceToken!), boundAt: now() } : {}),
       })),
     )
-    const [phase] = await tx
-      .insert(phases)
-      .values({ gameId, seq: 0, year: state.year, season: state.season, phase: state.phase, state })
-      .returning({ id: phases.id })
-    await tx.update(games).set({ currentPhaseId: phase.id }).where(eq(games.id, gameId))
+    await openFirstPhase(tx, gameId, state)
+    return code
   })
-  return { code, creatorToken }
+  return { code, creatorToken, deviceToken }
+}
+
+/** Join first: an empty game people join with the invite link. No phase until the creator starts it. */
+async function createLobby(db: Db, input: CreateGameInput, name: string): Promise<{ code: string; creatorToken: string; deviceToken?: string }> {
+  if (input.custom) fail(400, "A game players join with a link starts from the standard position.")
+  if (input.participants?.length) fail(400, "Players add themselves with the invite link.")
+  const playerCount = input.playerCount === null || input.playerCount === undefined ? null : checkCount(input.playerCount)
+  const assignment = input.assignment ?? "pick"
+  if (!ASSIGNMENTS.includes(assignment)) fail(400, "Choose how powers are handed out.")
+  const creator = input.creator
+  if (creator && !("name" in creator && (creator.role === "player" || creator.role === "gm"))) fail(400, "Choose whether you're playing.")
+  const creatorName = creator && "name" in creator ? checkName(creator.name) : null
+
+  const creatorToken = newToken()
+  const deviceToken = creatorName ? newToken() : undefined
+  const gameId = newId()
+  const code = await db.transaction(async (tx) => {
+    const code = await freeGameCode(tx)
+    await tx.insert(games).values({
+      id: gameId,
+      code,
+      name,
+      playerCount,
+      status: "lobby",
+      startKind: "standard",
+      physicalBoard: input.physicalBoard ?? true,
+      creatorTokenHash: hashToken(creatorToken),
+      lobby: { assignment, countMode: playerCount === null ? "joined" : "fixed" },
+      inviteToken: newToken(),
+    })
+    if (creatorName && creator && "role" in creator) {
+      // The creator starts as game master; they can hand that to someone else in the lobby.
+      await tx.insert(participants).values({
+        id: newId(),
+        gameId,
+        displayName: creatorName,
+        seat: null,
+        isGameMaster: true,
+        plays: creator.role === "player",
+        deviceTokenHash: hashToken(deviceToken!),
+        boundAt: now(),
+      })
+    }
+    return code
+  })
+  return { code, creatorToken, deviceToken }
 }
 
 /** Creator: get a fresh one-time join link for a participant. `reset` also signs out their current phone. */
@@ -164,21 +261,314 @@ export async function issueJoinToken(db: Db, code: string, creds: Credentials, p
   })
 }
 
-/** A phone scanned its QR code: swap the one-time join token for a device token. */
+/**
+ * joined: this phone is now (or already was) a participant; `deviceToken` is
+ * null when it already was. Not joined: an invite link that needs a name first.
+ */
+export type JoinResult = { joined: true; deviceToken: string | null; name: string } | { joined: false; gameName: string }
+
+const USED_LINK = "This join link has already been used or replaced. Ask the game creator for a new one."
+
+/** A phone scanned its one-time QR code: swap the join token for a device token. */
 export async function joinGame(db: Db, code: string, joinToken: string): Promise<{ deviceToken: string; name: string }> {
+  const r = await joinWithLink(db, code, joinToken)
+  if (!r.joined || !r.deviceToken) fail(404, USED_LINK)
+  return { deviceToken: (r as { deviceToken: string }).deviceToken, name: (r as { name: string }).name }
+}
+
+/**
+ * A phone opened a join link. A one-time link (names first) swaps its token for
+ * a device token. The lobby's invite link adds a new player, once they've given
+ * a name; opening it again on a phone that already joined just returns them.
+ */
+export async function joinWithLink(db: Db, code: string, joinToken: string, creds: Credentials = {}, name?: string): Promise<JoinResult> {
+  return db.transaction(async (tx) => {
+    const game = await lockGame(tx, code)
+    const hash = hashToken(joinToken)
+    const [p] = joinToken
+      ? await tx
+          .select()
+          .from(participants)
+          .where(and(eq(participants.gameId, game.id), eq(participants.joinTokenHash, hash)))
+      : []
+    if (p) {
+      const deviceToken = newToken()
+      await tx
+        .update(participants)
+        .set({ joinTokenHash: null, deviceTokenHash: hashToken(deviceToken), boundAt: now() })
+        .where(eq(participants.id, p.id))
+      return { joined: true, deviceToken, name: p.displayName }
+    }
+
+    const invite = !!joinToken && !!game.inviteToken && hashToken(game.inviteToken) === hash
+    if (!invite || game.status !== "lobby") fail(404, USED_LINK)
+    const me = await identify(tx, game, creds)
+    if (me.participant) return { joined: true, deviceToken: null, name: me.participant.displayName }
+    if (name === undefined) return { joined: false, gameName: game.name }
+
+    const displayName = checkName(name)
+    const members = await tx.select().from(participants).where(eq(participants.gameId, game.id))
+    if (members.some((m) => m.displayName.toLowerCase() === displayName.toLowerCase())) {
+      fail(409, "Someone in this game already has that name. Add an initial?")
+    }
+    const settings = game.lobby!
+    if (settings.countMode === "joined" && game.playerCount !== null) fail(409, "The game creator has closed joining. Ask them to reopen it.")
+    const players = members.filter((m) => m.plays).length
+    if (players >= (settings.countMode === "fixed" ? game.playerCount! : 7)) fail(409, "This game is full.")
+    const deviceToken = newToken()
+    await tx.insert(participants).values({
+      id: newId(),
+      gameId: game.id,
+      displayName,
+      seat: null,
+      isGameMaster: false,
+      plays: true,
+      deviceTokenHash: hashToken(deviceToken),
+      boundAt: now(),
+    })
+    return { joined: true, deviceToken, name: displayName }
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Lobby (join first): settle the players and their powers, then start
+
+export type LobbyAction =
+  | { action: "claim"; seat: number | null }
+  | { action: "assign"; participantId: string; seat: number | null }
+  | { action: "deal" }
+  | { action: "gameMaster"; participantId: string; plays: boolean }
+  | { action: "remove"; participantId: string }
+  | { action: "settings"; assignment?: LobbySettings["assignment"]; playerCount?: number | null }
+  | { action: "closeJoining" }
+  | { action: "reopenJoining" }
+  | { action: "start" }
+
+export interface LobbyMember {
+  id: string
+  name: string
+  seat: number | null
+  powers: Power[]
+  plays: boolean
+  isGameMaster: boolean
+}
+
+export interface LobbyView {
+  kind: "lobby"
+  game: { code: string; name: string; status: "lobby"; physicalBoard: boolean }
+  me: { creator: boolean; participantId: string | null; name: string | null; plays: boolean; isGameMaster: boolean }
+  lobby: {
+    assignment: LobbySettings["assignment"]
+    countMode: LobbySettings["countMode"]
+    /** Null until the creator closes joining (decide-when-we-start games). */
+    playerCount: number | null
+    /** New people can still join with the invite link. */
+    open: boolean
+    /** The seats to fill, once the player count is settled. */
+    seats: Power[][] | null
+    members: LobbyMember[]
+    /** The invite link, for the creator only. */
+    inviteUrl: string | null
+    /** Why the game can't start yet, or null when it can. */
+    startBlocker: string | null
+  }
+  serverNow: string
+}
+
+type Settled = { count: number; v: Variant }
+
+function settled(game: GameRow): Settled | null {
+  return game.playerCount === null ? null : { count: game.playerCount, v: variant(game.playerCount) }
+}
+
+function lobbyOpen(game: GameRow, members: ParticipantRow[]): boolean {
+  const s = game.lobby!
+  if (s.countMode === "joined") return game.playerCount === null && members.filter((m) => m.plays).length < 7
+  return members.filter((m) => m.plays).length < game.playerCount!
+}
+
+function startBlocker(game: GameRow, members: ParticipantRow[]): string | null {
+  const s = settled(game)
+  const players = members.filter((m) => m.plays)
+  if (!s) return players.length < 2 ? "Waiting for at least 2 players to join." : "Close joining when everyone's in."
+  if (players.length < s.count) {
+    const n = s.count - players.length
+    return `Waiting for ${n} more player${n === 1 ? "" : "s"}.`
+  }
+  if (players.length > s.count) return `There are ${players.length} players for a ${s.count}-player game. Remove someone or change the number of players.`
+  if (players.some((m) => m.seat === null)) return "Give everyone a power."
+  if (members.filter((m) => m.isGameMaster).length !== 1) return "Choose a game master."
+  return null
+}
+
+function shuffled<T>(items: T[]): T[] {
+  const out = [...items]
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(secureRandom() * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
+}
+
+export async function updateLobby(db: Db, code: string, creds: Credentials, change: LobbyAction): Promise<void> {
+  await db.transaction(async (tx) => {
+    const game = await lockGame(tx, code)
+    if (game.status !== "lobby") fail(409, "The game has already started.")
+    const me = await identify(tx, game, creds)
+    const members = await tx.select().from(participants).where(eq(participants.gameId, game.id))
+    const s = settled(game)
+    const setSeat = (id: string, seat: number | null) => tx.update(participants).set({ seat }).where(eq(participants.id, id))
+    const member = (id: unknown) => members.find((m) => m.id === id) ?? fail(404, "That person isn't in this game.")
+    const seatIndex = (seat: unknown): number | null => {
+      if (seat === null) return null
+      if (!s) fail(409, "Powers are handed out once the creator closes joining.")
+      if (!Number.isInteger(seat) || (seat as number) < 0 || (seat as number) >= s!.v.seats.length) fail(400, "No such power.")
+      return seat as number
+    }
+    const mustBeCreator = () => {
+      if (!me.creator) fail(403, "Only the game creator can do that.")
+    }
+
+    switch (change?.action) {
+      case "claim": {
+        if (!me.participant?.plays) fail(403, "Only players can pick a power.")
+        if (game.lobby!.assignment !== "pick") fail(403, "The game creator hands out the powers in this game.")
+        const seat = seatIndex(change.seat)
+        if (seat !== null && members.some((m) => m.seat === seat && m.id !== me.participant!.id)) fail(409, "Someone already has that power.")
+        await setSeat(me.participant!.id, seat)
+        return
+      }
+      case "assign": {
+        mustBeCreator()
+        const target = member(change.participantId)
+        const seat = seatIndex(change.seat)
+        if (seat !== null && !target.plays) fail(409, "A game master who doesn't play can't have a power.")
+        // Giving someone a taken power swaps it with whatever they had.
+        const holder = seat === null ? undefined : members.find((m) => m.seat === seat && m.id !== target.id)
+        if (holder) await setSeat(holder.id, target.seat)
+        await setSeat(target.id, seat)
+        return
+      }
+      case "deal": {
+        mustBeCreator()
+        if (!s) fail(409, "Close joining first, so the app knows how many powers to deal.")
+        const players = members.filter((m) => m.plays)
+        // Random draw deals everyone again; otherwise only people without a power get one.
+        const redeal = game.lobby!.assignment === "random"
+        const keep = redeal ? [] : players.filter((m) => m.seat !== null)
+        const taken = new Set(keep.map((m) => m.seat))
+        const free = shuffled(s!.v.seats.map((_, i) => i).filter((i) => !taken.has(i)))
+        for (const m of shuffled(players.filter((p) => !keep.includes(p)))) await setSeat(m.id, free.shift() ?? null)
+        return
+      }
+      case "gameMaster": {
+        mustBeCreator()
+        const target = member(change.participantId)
+        if (typeof change.plays !== "boolean") fail(400, "Say whether the game master plays.")
+        for (const m of members) {
+          // A game master who didn't play becomes a player when someone else takes over.
+          if (m.isGameMaster && m.id !== target.id) await tx.update(participants).set({ isGameMaster: false, plays: true }).where(eq(participants.id, m.id))
+        }
+        await tx
+          .update(participants)
+          .set({ isGameMaster: true, plays: change.plays, ...(change.plays ? {} : { seat: null }) })
+          .where(eq(participants.id, target.id))
+        return
+      }
+      case "remove": {
+        mustBeCreator()
+        await tx.delete(participants).where(eq(participants.id, member(change.participantId).id))
+        return
+      }
+      case "settings": {
+        mustBeCreator()
+        const next = { ...game.lobby! }
+        let playerCount = game.playerCount
+        if (change.assignment !== undefined) {
+          if (!ASSIGNMENTS.includes(change.assignment)) fail(400, "Choose how powers are handed out.")
+          next.assignment = change.assignment
+        }
+        if (change.playerCount !== undefined) {
+          playerCount = change.playerCount === null ? null : checkCount(change.playerCount)
+          next.countMode = playerCount === null ? "joined" : "fixed"
+        }
+        await tx.update(games).set({ lobby: next, playerCount }).where(eq(games.id, game.id))
+        if (playerCount !== game.playerCount) await tx.update(participants).set({ seat: null }).where(eq(participants.gameId, game.id))
+        return
+      }
+      case "closeJoining": {
+        mustBeCreator()
+        if (game.lobby!.countMode !== "joined" || s) fail(409, "Joining is already closed.")
+        const players = members.filter((m) => m.plays).length
+        if (players < 2) fail(409, "At least 2 players need to join first.")
+        await tx.update(games).set({ playerCount: players }).where(eq(games.id, game.id))
+        return
+      }
+      case "reopenJoining": {
+        mustBeCreator()
+        if (game.lobby!.countMode !== "joined" || !s) fail(409, "Joining is already open.")
+        await tx.update(games).set({ playerCount: null }).where(eq(games.id, game.id))
+        await tx.update(participants).set({ seat: null }).where(eq(participants.gameId, game.id))
+        return
+      }
+      case "start": {
+        mustBeCreator()
+        const problem = startBlocker(game, members)
+        if (problem) fail(409, problem)
+        checkSeats(s!.v, members)
+        await tx.update(games).set({ status: "active", lobby: null, inviteToken: null }).where(eq(games.id, game.id))
+        await openFirstPhase(tx, game.id, newGame(s!.count))
+        return
+      }
+      default:
+        fail(400, "Unknown lobby action.")
+    }
+  })
+}
+
+function lobbyView(game: GameRow, me: Identity, members: ParticipantRow[], origin: string): LobbyView {
+  const s = settled(game)
+  return {
+    kind: "lobby",
+    game: { code: game.code, name: game.name, status: "lobby", physicalBoard: game.physicalBoard },
+    me: {
+      creator: me.creator,
+      participantId: me.participant?.id ?? null,
+      name: me.participant?.displayName ?? null,
+      plays: !!me.participant?.plays,
+      isGameMaster: !!me.participant?.isGameMaster,
+    },
+    lobby: {
+      assignment: game.lobby!.assignment,
+      countMode: game.lobby!.countMode,
+      playerCount: game.playerCount,
+      open: lobbyOpen(game, members),
+      seats: s ? s.v.seats : null,
+      members: [...members]
+        .sort((a, b) => (a.boundAt?.getTime() ?? 0) - (b.boundAt?.getTime() ?? 0))
+        .map((m) => ({
+          id: m.id,
+          name: m.displayName,
+          seat: m.seat,
+          powers: s && m.seat !== null ? (s.v.seats[m.seat] ?? []) : [],
+          plays: m.plays,
+          isGameMaster: m.isGameMaster,
+        })),
+      inviteUrl: me.creator && game.inviteToken ? `${origin}/j/${game.code}#${game.inviteToken}` : null,
+      startBlocker: startBlocker(game, members),
+    },
+    serverNow: now().toISOString(),
+  }
+}
+
+/** The game as the caller sees it: the lobby before it starts, the full view after. */
+export async function viewGame(db: Db, code: string, creds: Credentials, origin: string): Promise<GameView | LobbyView> {
   return db.transaction(async (tx) => {
     const game = await loadGame(tx, code)
-    const [p] = await tx
-      .select()
-      .from(participants)
-      .where(and(eq(participants.gameId, game.id), eq(participants.joinTokenHash, hashToken(joinToken))))
-    if (!p) fail(404, "This join link has already been used or replaced. Ask the game creator for a new QR code.")
-    const deviceToken = newToken()
-    await tx
-      .update(participants)
-      .set({ joinTokenHash: null, deviceTokenHash: hashToken(deviceToken), boundAt: now() })
-      .where(eq(participants.id, p.id))
-    return { deviceToken, name: p.displayName }
+    if (game.status !== "lobby") return gameView(tx, code, creds)
+    const me = await identify(tx, game, creds)
+    const members = await tx.select().from(participants).where(eq(participants.gameId, game.id))
+    return lobbyView(game, me, members, origin)
   })
 }
 
@@ -201,6 +591,7 @@ export interface PowerStatus {
 }
 
 export interface GameView {
+  kind: "game"
   game: {
     code: string
     name: string
@@ -218,7 +609,16 @@ export interface GameView {
     isGameMaster: boolean
     powers: Power[]
   }
-  participants: { id: string; name: string; seat: number | null; isGameMaster: boolean; powers: Power[]; joined: boolean }[]
+  participants: {
+    id: string
+    name: string
+    seat: number | null
+    isGameMaster: boolean
+    powers: Power[]
+    joined: boolean
+    /** A one-time join link is out and hasn't been used yet. */
+    invited: boolean
+  }[]
   phase: {
     id: number
     seq: number
@@ -241,105 +641,113 @@ export interface GameView {
   lastTurn: { label: string; summary: TurnSummary } | null
 }
 
+/** The game after it has started (a lobby has no view yet: use `viewGame`). */
 export async function getView(db: Db, code: string, creds: Credentials): Promise<GameView> {
   return db.transaction(async (tx) => {
-    const game0 = await loadGame(tx, code)
-    await expireIfDue(tx, game0)
-    const game = await loadGame(tx, code)
-    const me = await identify(tx, game, creds)
-    const parts = await tx.select().from(participants).where(eq(participants.gameId, game.id)).orderBy(asc(participants.seat))
-    const phase = await currentPhase(tx, game)
-    const state = phase.state as GameState
-    const sets = await tx.select().from(orderSets).where(eq(orderSets.phaseId, phase.id))
-    const seats = seatPowers(state)
-    const unplayed = new Set(unplayedPowers(state))
-    const required = new Set(phase.status === "open" ? powersToOrder(state) : [])
-    const counts = supplyCenterCounts(new Map(Object.entries(state.owners)))
-    const owners = new Map(Object.entries(state.owners)) as Map<ProvinceId, Power>
-    const myPowers = me.participant?.seat != null ? seats[me.participant.seat] ?? [] : []
+    await loadStartedGame(tx, code)
+    return gameView(tx, code, creds)
+  })
+}
 
-    const powers: PowerStatus[] = POWERS.map((power) => {
-      const seat = seats.findIndex((s) => s.includes(power))
-      const player = seat >= 0 ? parts.find((p) => p.seat === seat) : undefined
-      const set = sets.find((s) => s.power === power)
-      return {
-        power,
-        seat: seat >= 0 ? seat : null,
-        playerName: player?.displayName ?? null,
-        supplyCenters: counts.get(power) ?? 0,
-        units: state.units.filter((u) => u.power === power).length,
-        adjustment: state.phase === "adjustment" ? adjustmentDelta(power, owners, state.units) : null,
-        unplayed: unplayed.has(power),
-        eliminated: isEliminated(state, power),
-        required: required.has(power),
-        submitted: required.has(power) ? set?.status === "submitted" : false,
-      }
-    })
+async function gameView(tx: Tx, code: string, creds: Credentials): Promise<GameView> {
+  const game0 = await loadGame(tx, code)
+  await expireIfDue(tx, game0)
+  const game = await loadGame(tx, code)
+  const me = await identify(tx, game, creds)
+  const parts = await tx.select().from(participants).where(eq(participants.gameId, game.id)).orderBy(asc(participants.seat))
+  const phase = await currentPhase(tx, game)
+  const state = phase.state as GameState
+  const sets = await tx.select().from(orderSets).where(eq(orderSets.phaseId, phase.id))
+  const seats = seatPowers(state)
+  const unplayed = new Set(unplayedPowers(state))
+  const required = new Set(phase.status === "open" ? powersToOrder(state) : [])
+  const counts = supplyCenterCounts(new Map(Object.entries(state.owners)))
+  const owners = new Map(Object.entries(state.owners)) as Map<ProvinceId, Power>
+  const myPowers = me.participant?.seat != null ? seats[me.participant.seat] ?? [] : []
 
-    const myOrders = sets
-      .filter((s) => myPowers.includes(s.power as Power))
-      .map((s) => ({ power: s.power as Power, status: s.status, orders: s.orders as AnyOrder[] }))
-
-    // The latest turn, as a checklist (board features on) or a summary (off).
-    let list: GameView["checklist"] = null
-    let lastTurn: GameView["lastTurn"] = null
-    const turn = await latestTurn(tx, game)
-    if (turn.length) {
-      const last = turn[turn.length - 1]
-      const label = phaseLabel(turn[0].state as GameState)
-      const records = turn.map((r) => r.record as PhaseRecord)
-      if (!game.physicalBoard) {
-        lastTurn = { label, summary: turnSummary(records) }
-      } else if (!last.boardSyncedAt) {
-        const steps = records.flatMap((r) => checklist(r))
-        if (steps.length) list = { phaseId: last.id, label, steps, ticks: last.checklistTicks, synced: false }
-      }
-    }
-
+  const powers: PowerStatus[] = POWERS.map((power) => {
+    const seat = seats.findIndex((s) => s.includes(power))
+    const player = seat >= 0 ? parts.find((p) => p.seat === seat) : undefined
+    const set = sets.find((s) => s.power === power)
     return {
-      game: {
-        code: game.code,
-        name: game.name,
-        playerCount: game.playerCount,
-        status: game.status,
-        startKind: game.startKind,
-        physicalBoard: game.physicalBoard,
-        result: (game.result as GameState["result"]) ?? null,
-      },
-      me: {
-        creator: me.creator,
-        participantId: me.participant?.id ?? null,
-        name: me.participant?.displayName ?? null,
-        isGameMaster: !!me.participant?.isGameMaster,
-        powers: myPowers,
-      },
-      participants: parts.map((p) => ({
-        id: p.id,
-        name: p.displayName,
-        seat: p.seat,
-        isGameMaster: p.isGameMaster,
-        powers: p.seat != null ? seats[p.seat] ?? [] : [],
-        joined: !!p.deviceTokenHash,
-      })),
-      phase: {
-        id: phase.id,
-        seq: phase.seq,
-        label: phaseLabel(state),
-        year: state.year,
-        season: state.season,
-        type: state.phase,
-        deadlineAt: phase.status === "open" ? (phase.deadlineAt?.toISOString() ?? null) : null,
-        timerExtensions: phase.timerExtensions,
-      },
-      serverNow: now().toISOString(),
-      state,
-      closed: [...closedProvinces(state)],
-      powers,
-      myOrders,
-      checklist: list,
-      lastTurn,
+      power,
+      seat: seat >= 0 ? seat : null,
+      playerName: player?.displayName ?? null,
+      supplyCenters: counts.get(power) ?? 0,
+      units: state.units.filter((u) => u.power === power).length,
+      adjustment: state.phase === "adjustment" ? adjustmentDelta(power, owners, state.units) : null,
+      unplayed: unplayed.has(power),
+      eliminated: isEliminated(state, power),
+      required: required.has(power),
+      submitted: required.has(power) ? set?.status === "submitted" : false,
     }
   })
+
+  const myOrders = sets
+    .filter((s) => myPowers.includes(s.power as Power))
+    .map((s) => ({ power: s.power as Power, status: s.status, orders: s.orders as AnyOrder[] }))
+
+  // The latest turn, as a checklist (board features on) or a summary (off).
+  let list: GameView["checklist"] = null
+  let lastTurn: GameView["lastTurn"] = null
+  const turn = await latestTurn(tx, game)
+  if (turn.length) {
+    const last = turn[turn.length - 1]
+    const label = phaseLabel(turn[0].state as GameState)
+    const records = turn.map((r) => r.record as PhaseRecord)
+    if (!game.physicalBoard) {
+      lastTurn = { label, summary: turnSummary(records) }
+    } else if (!last.boardSyncedAt) {
+      const steps = records.flatMap((r) => checklist(r))
+      if (steps.length) list = { phaseId: last.id, label, steps, ticks: last.checklistTicks, synced: false }
+    }
+  }
+
+  return {
+    kind: "game",
+    game: {
+      code: game.code,
+      name: game.name,
+      playerCount: game.playerCount!,
+      status: game.status,
+      startKind: game.startKind,
+      physicalBoard: game.physicalBoard,
+      result: (game.result as GameState["result"]) ?? null,
+    },
+    me: {
+      creator: me.creator,
+      participantId: me.participant?.id ?? null,
+      name: me.participant?.displayName ?? null,
+      isGameMaster: !!me.participant?.isGameMaster,
+      powers: myPowers,
+    },
+    participants: parts.map((p) => ({
+      id: p.id,
+      name: p.displayName,
+      seat: p.seat,
+      isGameMaster: p.isGameMaster,
+      powers: p.seat != null ? seats[p.seat] ?? [] : [],
+      joined: !!p.deviceTokenHash,
+      invited: !!p.joinTokenHash,
+    })),
+    phase: {
+      id: phase.id,
+      seq: phase.seq,
+      label: phaseLabel(state),
+      year: state.year,
+      season: state.season,
+      type: state.phase,
+      deadlineAt: phase.status === "open" ? (phase.deadlineAt?.toISOString() ?? null) : null,
+      timerExtensions: phase.timerExtensions,
+    },
+    serverNow: now().toISOString(),
+    state,
+    closed: [...closedProvinces(state)],
+    powers,
+    myOrders,
+    checklist: list,
+    lastTurn,
+  }
 }
 
 /**
@@ -367,7 +775,7 @@ async function latestTurn(tx: Tx, game: GameRow): Promise<PhaseRow[]> {
 /** Save (replace) the draft orders for one of the caller's powers. */
 export async function saveDraft(db: Db, code: string, creds: Credentials, power: Power, orders: AnyOrder[]): Promise<void> {
   await db.transaction(async (tx) => {
-    const game = await loadGame(tx, code)
+    const game = await loadStartedGame(tx, code)
     if (await expireIfDue(tx, game)) fail(409, TIMES_UP)
     const me = await identify(tx, game, creds)
     const phase = await lockCurrentPhase(tx, game)
@@ -391,7 +799,7 @@ export async function saveDraft(db: Db, code: string, creds: Credentials, power:
  */
 export async function submitOrders(db: Db, code: string, creds: Credentials, requestId: string): Promise<{ adjudicated: boolean }> {
   return db.transaction(async (tx) => {
-    const game = await loadGame(tx, code)
+    const game = await loadStartedGame(tx, code)
     if (await expireIfDue(tx, game)) fail(409, TIMES_UP)
     const me = await identify(tx, game, creds)
     const phase = await lockCurrentPhase(tx, game)
@@ -472,7 +880,7 @@ function validateOrders(state: GameState, power: Power, orders: AnyOrder[]) {
 
 export async function setTimer(db: Db, code: string, creds: Credentials, minutes: number): Promise<void> {
   await db.transaction(async (tx) => {
-    const game = await loadGame(tx, code)
+    const game = await loadStartedGame(tx, code)
     if (await expireIfDue(tx, game)) fail(409, "The timer ran out and the phase has been adjudicated. Set a new timer for the next phase if you want one.")
     const me = await identify(tx, game, creds)
     if (!me.participant?.isGameMaster) fail(403, "Only the game master can set the timer.")
@@ -489,7 +897,7 @@ export async function setTimer(db: Db, code: string, creds: Credentials, minutes
 
 export async function extendTimer(db: Db, code: string, creds: Credentials): Promise<void> {
   await db.transaction(async (tx) => {
-    const game = await loadGame(tx, code)
+    const game = await loadStartedGame(tx, code)
     if (await expireIfDue(tx, game)) fail(409, "The timer has already run out.")
     const me = await identify(tx, game, creds)
     if (!me.participant?.isGameMaster) fail(403, "Only the game master can extend the timer.")
@@ -603,7 +1011,7 @@ export async function getHistory(db: Db, code: string, creds: Credentials): Prom
 
 export async function tickChecklist(db: Db, code: string, creds: Credentials, phaseId: number, change: { index: number; done: boolean } | { synced: true }) {
   await db.transaction(async (tx) => {
-    const game = await loadGame(tx, code)
+    const game = await loadStartedGame(tx, code)
     const me = await identify(tx, game, creds)
     if (!me.participant && !me.creator) fail(403, "Join the game first.")
     if (!game.physicalBoard) fail(409, "Board features are off for this game.")
@@ -635,7 +1043,7 @@ export async function setPhysicalBoard(db: Db, code: string, creds: Credentials,
 
 export async function recordDraw(db: Db, code: string, creds: Credentials) {
   await db.transaction(async (tx) => {
-    const game = await loadGame(tx, code)
+    const game = await loadStartedGame(tx, code)
     const me = await identify(tx, game, creds)
     if (!me.creator) fail(403, "Only the game creator can record a draw.")
     if (game.status !== "active") fail(409, "The game is already over.")
@@ -648,6 +1056,24 @@ export async function recordDraw(db: Db, code: string, creds: Credentials) {
 
 async function loadGame(tx: Tx, code: string): Promise<GameRow> {
   const [game] = await tx.select().from(games).where(eq(games.code, (code ?? "").toUpperCase()))
+  if (!game) fail(404, "No game with that code.")
+  return game!
+}
+
+/** Load a game that has started (not still a lobby). */
+async function loadStartedGame(tx: Tx, code: string): Promise<GameRow> {
+  const game = await loadGame(tx, code)
+  if (game.status === "lobby") fail(409, NOT_STARTED)
+  return game
+}
+
+/** Load and lock the game row, so concurrent lobby changes and joins apply one at a time. */
+async function lockGame(tx: Tx, code: string): Promise<GameRow> {
+  const [game] = await tx
+    .select()
+    .from(games)
+    .where(eq(games.code, (code ?? "").toUpperCase()))
+    .for("update")
   if (!game) fail(404, "No game with that code.")
   return game!
 }

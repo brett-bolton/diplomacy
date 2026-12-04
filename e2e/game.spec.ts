@@ -21,12 +21,13 @@ test("seven phones join by QR, order, lock in, and see the result explained", as
   await expect(p).toHaveURL(/\/g\/[A-Z0-9]{6}\/admin$/)
   const code = p.url().split("/g/")[1].split("/")[0]
 
-  // Each player scans their own QR code (we read the link from the QR sheet).
+  // Each player opens their own link (we read it from the invite sheet, which also offers it by text or email).
   const phones: Record<string, Page> = {}
   for (const name of PLAYERS) {
-    const row = p.locator("li", { hasText: name })
-    await row.getByRole("button", { name: "Show QR" }).click()
+    await p.getByRole("button", { name: `Invite ${name}` }).click()
     const url = (await p.getByTestId("join-url").textContent())!.trim()
+    await expect(p.getByRole("img", { name: "QR code" })).toBeVisible()
+    for (const via of ["Text", "Email"]) expect(decodeURIComponent((await p.getByRole("link", { name: via }).getAttribute("href"))!)).toContain(url)
     await p.getByRole("button", { name: "Close" }).click()
     const phone = await newPhone(browser, device)
     await phone.page.goto(url)

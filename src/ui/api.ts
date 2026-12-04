@@ -1,6 +1,6 @@
 // Client-side API helpers.
 
-import type { AnyOrder, CreateGameInput, GameView, HistoryEntry } from "@/server/games"
+import type { AnyOrder, CreateGameInput, GameView, HistoryEntry, LobbyAction, LobbyView } from "@/server/games"
 import type { Power } from "@/engine/types"
 
 export class ApiError extends Error {
@@ -28,8 +28,12 @@ const g = (code: string) => `/api/games/${encodeURIComponent(code)}`
 
 export const api = {
   create: (input: CreateGameInput) => call<{ code: string }>("POST", "/api/games", input),
-  view: (code: string) => call<GameView>("GET", g(code)),
-  join: (code: string, token: string) => call<{ name: string }>("POST", `${g(code)}/join`, { token }),
+  /** The lobby before the game starts, the full view after. */
+  view: (code: string) => call<GameView | LobbyView>("GET", g(code)),
+  /** A one-time link, or the lobby's invite link (which answers `joined: false` until a name is given). */
+  join: (code: string, token: string, name?: string) =>
+    call<{ joined: true; name: string } | { joined: false; gameName: string }>("POST", `${g(code)}/join`, { token, name }),
+  lobby: (code: string, change: LobbyAction) => call("POST", `${g(code)}/lobby`, change),
   saveDraft: (code: string, power: Power, orders: AnyOrder[]) => call("PUT", `${g(code)}/orders`, { power, orders }),
   submit: (code: string, requestId: string) => call<{ adjudicated: boolean }>("POST", `${g(code)}/submit`, { requestId }),
   setTimer: (code: string, minutes: number) => call("POST", `${g(code)}/timer`, { action: "set", minutes }),

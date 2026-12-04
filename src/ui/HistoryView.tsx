@@ -8,6 +8,7 @@ import { Board } from "@/map/Board"
 import type { GameView, HistoryEntry } from "@/server/games"
 import { api } from "./api"
 import { Button, Card, Pill } from "./kit"
+import { MapLayout } from "./layout"
 import { orderNotation, orderPlain, placeName, powerName, unitLabel } from "./text"
 
 export function HistoryView({ view, code }: { view: GameView; code: string }) {
@@ -36,61 +37,66 @@ export function HistoryView({ view, code }: { view: GameView; code: string }) {
   const entry = index !== null ? entries[index] : undefined
   const after = index !== null ? entries[index + 1]?.state : undefined
 
-  if (error) return <Card className="p-4 text-danger">{error}</Card>
-  if (!history) return <Card className="p-4 text-text-2">Loading history…</Card>
-  if (!entries.some((e) => e.record)) return <Card className="p-5 text-text-2">Nothing has been adjudicated yet. Past turns will show up here.</Card>
+  if (error) return <Card className="p-4 text-danger lg:mx-auto lg:max-w-3xl">{error}</Card>
+  if (!history) return <Card className="p-4 text-text-2 lg:mx-auto lg:max-w-3xl">Loading history…</Card>
+  if (!entries.some((e) => e.record)) return <Card className="p-5 text-text-2 lg:mx-auto lg:max-w-3xl">Nothing has been adjudicated yet. Past turns will show up here.</Card>
   if (!entry) return null
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <Button variant="secondary" disabled={index === 0} onClick={() => setIndex((i) => Math.max(0, (i ?? 0) - 1))} aria-label="Previous phase">
-          ‹ Prev
-        </Button>
-        <div className="min-w-0 text-center">
-          <p className="truncate font-semibold">{entry.imported && entry.seq === 0 ? `Imported position · ${entry.label}` : entry.label}</p>
-          <p className="text-xs text-text-2">
-            {entry.record ? (entry.trigger === "timer_expired" ? "Timer ran out" : entry.trigger === "auto" ? "Resolved automatically" : "All orders in") : "Current phase"}
-          </p>
-        </div>
-        <Button variant="secondary" disabled={index === entries.length - 1} onClick={() => setIndex((i) => Math.min(entries.length - 1, (i ?? 0) + 1))} aria-label="Next phase">
-          Next ›
-        </Button>
-      </div>
-      <input
-        type="range"
-        min={0}
-        max={entries.length - 1}
-        value={index ?? 0}
-        onChange={(e) => setIndex(Number(e.target.value))}
-        className="w-full accent-[var(--accent)]"
-        aria-label="Timeline"
-      />
+    <MapLayout
+      top={
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <Button variant="secondary" disabled={index === 0} onClick={() => setIndex((i) => Math.max(0, (i ?? 0) - 1))} aria-label="Previous phase">
+              ‹ Prev
+            </Button>
+            <div className="min-w-0 text-center">
+              <p className="truncate font-semibold">{entry.imported && entry.seq === 0 ? `Imported position · ${entry.label}` : entry.label}</p>
+              <p className="text-xs text-text-2">
+                {entry.record ? (entry.trigger === "timer_expired" ? "Timer ran out" : entry.trigger === "auto" ? "Resolved automatically" : "All orders in") : "Current phase"}
+              </p>
+            </div>
+            <Button variant="secondary" disabled={index === entries.length - 1} onClick={() => setIndex((i) => Math.min(entries.length - 1, (i ?? 0) + 1))} aria-label="Next phase">
+              Next ›
+            </Button>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={entries.length - 1}
+            value={index ?? 0}
+            onChange={(e) => setIndex(Number(e.target.value))}
+            className="w-full accent-[var(--accent)]"
+            aria-label="Timeline"
+          />
 
-      {entry.record ? (
-        <div className="flex gap-1.5">
-          {(["before", "after"] as const).map((k) => (
-            <button
-              key={k}
-              onClick={() => setShow(k)}
-              className={`min-h-10 flex-1 rounded-sm border text-[15px] ${show === k ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}
-            >
-              {k === "before" ? "Orders" : "Result"}
-            </button>
-          ))}
-        </div>
-      ) : null}
-
-      <Card className="overflow-hidden">
-        {show === "before" || !after ? (
-          <Board key={`${entry.id}-orders`} units={entry.state.units} owners={entry.state.owners} dislodged={entry.state.dislodged.map((d) => d.unit)} orders={drawnFor(entry)} />
-        ) : (
-          <Board key={`${entry.id}-result`} units={after.units} owners={after.owners} dislodged={after.dislodged.map((d) => d.unit)} />
-        )}
-      </Card>
-
+          {entry.record ? (
+            <div className="flex gap-1.5">
+              {(["before", "after"] as const).map((k) => (
+                <button
+                  key={k}
+                  onClick={() => setShow(k)}
+                  className={`min-h-10 flex-1 rounded-sm border text-[15px] ${show === k ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}
+                >
+                  {k === "before" ? "Orders" : "Result"}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </>
+      }
+      map={
+        <Card className="overflow-hidden">
+          {show === "before" || !after ? (
+            <Board key={`${entry.id}-orders`} units={entry.state.units} owners={entry.state.owners} dislodged={entry.state.dislodged.map((d) => d.unit)} orders={drawnFor(entry)} />
+          ) : (
+            <Board key={`${entry.id}-result`} units={after.units} owners={after.owners} dislodged={after.dislodged.map((d) => d.unit)} />
+          )}
+        </Card>
+      }
+    >
       {entry.record ? <Results record={entry.record} units={entry.state.units} year={entry.state.year} /> : <Card className="p-4 text-sm text-text-2">Orders for this phase are hidden until everyone has submitted.</Card>}
-    </div>
+    </MapLayout>
   )
 }
 

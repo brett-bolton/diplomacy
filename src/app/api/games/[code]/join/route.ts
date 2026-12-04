@@ -1,13 +1,14 @@
 import { getDb } from "@/server/db"
-import { joinGame } from "@/server/games"
-import { deviceCookie, handle, readJson, setIdentityCookie } from "@/server/http"
+import { joinWithLink } from "@/server/games"
+import { credentialsFor, deviceCookie, handle, readJson, setIdentityCookie } from "@/server/http"
 
+/** Open a join link: a one-time player link, or the lobby's invite link (which needs a name first). */
 export async function POST(req: Request, ctx: RouteContext<"/api/games/[code]/join">) {
   const { code } = await ctx.params
   return handle(async () => {
-    const { token } = await readJson<{ token: string }>(req)
-    const { deviceToken, name } = await joinGame(getDb(), code, String(token ?? ""))
-    await setIdentityCookie(deviceCookie(code), deviceToken)
-    return { name }
+    const { token, name } = await readJson<{ token: string; name?: string }>(req)
+    const result = await joinWithLink(getDb(), code, String(token ?? ""), await credentialsFor(code), name === undefined ? undefined : String(name))
+    if (result.joined && result.deviceToken) await setIdentityCookie(deviceCookie(code), result.deviceToken)
+    return result.joined ? { joined: true, name: result.name } : result
   })
 }

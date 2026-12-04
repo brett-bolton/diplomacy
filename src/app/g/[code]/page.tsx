@@ -7,6 +7,7 @@ import { ChecklistBanner } from "@/ui/ChecklistBanner"
 import { GmPanel } from "@/ui/GmPanel"
 import { HistoryView } from "@/ui/HistoryView"
 import { LastTurnCard } from "@/ui/LastTurnCard"
+import { Lobby } from "@/ui/Lobby"
 import { useGame } from "@/ui/hooks"
 import { Card, tabClass } from "@/ui/kit"
 import { OrdersPanel } from "@/ui/OrdersPanel"
@@ -19,7 +20,8 @@ type Tab = "orders" | "board" | "history" | "sandbox" | "gm"
 
 function GamePage() {
   const { code } = useParams<{ code: string }>()
-  const { view, error, refresh, serverNow } = useGame(code)
+  const { view: anyView, error, refresh, serverNow } = useGame(code)
+  const view = anyView?.kind === "game" ? anyView : null
   const [tab, setTab] = useState<Tab | null>(null)
   // The sandbox mounts on first visit, then stays mounted (hidden) so switching tabs keeps its state.
   const [sandboxOpened, setSandboxOpened] = useState(false)
@@ -41,7 +43,16 @@ function GamePage() {
 
   useEffect(() => {
     if (view) document.title = `${view.phase.label} · ${view.game.name}`
-  }, [view])
+    else if (anyView) document.title = `Lobby · ${anyView.game.name}`
+  }, [view, anyView])
+
+  if (anyView?.kind === "lobby") {
+    return (
+      <main className="safe-top safe-bottom mx-auto w-full max-w-md flex-1 px-4 py-8 lg:max-w-5xl lg:px-6 lg:py-12">
+        <Lobby view={anyView} code={code} refresh={refresh} />
+      </main>
+    )
+  }
 
   if (!view) {
     return (
@@ -53,10 +64,18 @@ function GamePage() {
 
   const result = view.game.result
   const winnerSeat = result?.kind === "victory" ? view.participants.find((p) => p.seat === result.seat) : undefined
+  // What to do on the physical board after the last turn, and what happened in it.
+  const turnNotes = (
+    <>
+      <ChecklistBanner view={view} code={code} onChanged={refresh} />
+      <LastTurnCard view={view} onShowHistory={() => setTab("history")} />
+    </>
+  )
 
   return (
-    <main className="safe-bottom mx-auto w-full max-w-md flex-1 px-3">
-      <div className="safe-top sticky top-0 z-30 -mx-3 border-b border-line-strong bg-bg/95 px-3 pt-3 backdrop-blur">
+    // --sticky-top: the header's height, so a map kept in view on a laptop sits just below it.
+    <main className="safe-bottom mx-auto w-full max-w-md flex-1 px-3 lg:max-w-6xl lg:px-6 lg:[--sticky-top:7.5rem]">
+      <div className="safe-top sticky top-0 z-30 -mx-3 border-b border-line-strong bg-bg/95 px-3 pt-3 backdrop-blur lg:-mx-6 lg:px-6">
         <PhaseHeader view={view} serverNow={serverNow} onExpire={onExpire} />
         <nav className="mt-2 flex gap-[22px] px-1" aria-label="Sections">
           {tabs.map((t) => (
@@ -92,14 +111,7 @@ function GamePage() {
           </Link>
         ) : null}
 
-        {current === "orders" || current === "gm" ? (
-          <>
-            <ChecklistBanner view={view} code={code} onChanged={refresh} />
-            <LastTurnCard view={view} onShowHistory={() => setTab("history")} />
-          </>
-        ) : null}
-
-        {current === "orders" ? <OrdersPanel key={view.phase.id} view={view} code={code} onChanged={refresh} /> : null}
+        {current === "orders" ? <OrdersPanel key={view.phase.id} view={view} code={code} onChanged={refresh} top={turnNotes} /> : null}
         {current === "board" ? <TableView code={code} view={view} serverNow={serverNow} refresh={refresh} embedded /> : null}
         {current === "history" ? <HistoryView view={view} code={code} /> : null}
         {sandboxOpened ? (
@@ -112,7 +124,7 @@ function GamePage() {
             />
           </div>
         ) : null}
-        {current === "gm" ? <GmPanel view={view} code={code} serverNow={serverNow} onChanged={refresh} /> : null}
+        {current === "gm" ? <GmPanel view={view} code={code} serverNow={serverNow} onChanged={refresh} notes={turnNotes} /> : null}
       </div>
     </main>
   )
