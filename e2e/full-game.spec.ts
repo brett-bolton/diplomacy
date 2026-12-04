@@ -37,10 +37,10 @@ test("plays a whole game from Spring 1901 to victory", async ({ browser }, info)
   await expect(creator).toHaveURL(/\/g\/[A-Z0-9]{6}\/admin$/)
   const code = creator.url().split("/g/")[1].split("/")[0]
 
-  // Every player scans their QR code.
+  // Every player opens their own link.
   const phoneFor = {} as Record<Power, Page>
   for (const [seat, name] of PLAYERS.entries()) {
-    await creator.locator("li", { hasText: name }).getByRole("button", { name: "Show QR" }).click()
+    await creator.getByRole("button", { name: `Invite ${name}` }).click()
     const url = (await creator.getByTestId("join-url").textContent())!.trim()
     await creator.getByRole("button", { name: "Close" }).click()
     const phone = await newPhone(browser, device)

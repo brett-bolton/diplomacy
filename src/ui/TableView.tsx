@@ -11,13 +11,14 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import type { Power } from "@/engine/types"
 import { POWER_COLORS } from "@/map/colors"
 import { Board, CenterCounts } from "@/map/Board"
-import type { GameView } from "@/server/games"
+import type { GameView, LobbyView } from "@/server/games"
 import { api } from "./api"
 import { ChecklistBanner } from "./ChecklistBanner"
 import { drawnForRecord } from "./HistoryView"
 import { formatClock, useCountdown } from "./hooks"
 import { Button, Card } from "./kit"
 import { LastTurnCard } from "./LastTurnCard"
+import { MapLayout } from "./layout"
 import { turnsFrom, type Turn } from "./table"
 import { powerName } from "./text"
 
@@ -173,6 +174,36 @@ function useTvTheme(enabled: boolean) {
     }
   }
   return { theme, toggle }
+}
+
+/** Before the game starts: who has joined, big enough to read across the room. No invite code: this page is public. */
+export function TvLobby({ view }: { view: LobbyView }) {
+  useWakeLock(true)
+  useTvTheme(true)
+  const players = view.lobby.members.filter((m) => m.plays)
+  return (
+    <main className="min-h-dvh bg-bg px-[4vw] py-[4vh] text-text">
+      <header className="border-b-2 border-text pb-[1.1em] shadow-[0_5px_0_-3px_var(--text)]">
+        <p className="text-[clamp(0.75rem,0.95vw,1.25rem)] uppercase tracking-[0.18em] text-text-2">
+          {view.game.name} · {view.game.code}
+        </p>
+        <h1 className="font-display text-[clamp(2rem,3.4vw,4.75rem)] font-semibold leading-tight">Waiting for players</h1>
+        <p className="text-[clamp(1rem,1.5vw,2rem)] italic text-text-2">
+          {players.length} joined{view.lobby.countMode === "fixed" ? ` of ${view.lobby.playerCount}` : ""}. The game creator starts the game when everyone has a power.
+        </p>
+      </header>
+      <ul className="mt-[3vh] grid grid-cols-2 gap-x-[4vw] text-[clamp(1rem,1.8vw,2.4rem)]">
+        {view.lobby.members.map((m) => (
+          <li key={m.id} className="flex items-baseline justify-between gap-4 border-b border-line py-[0.5em]">
+            <span className="font-display font-semibold">{m.name}</span>
+            <span className="italic text-text-2">
+              {m.powers.length ? m.powers.map(powerName).join(" + ") : m.plays ? "—" : "game master"}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </main>
+  )
 }
 
 export function TableView({ code, view, serverNow, refresh, embedded = false }: { code: string; view: GameView; serverNow: () => number; refresh: () => void; embedded?: boolean }) {
@@ -369,19 +400,22 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
   if (embedded) {
     // (The game page already shows the result above the tabs.)
     return (
-      <div className="space-y-3">
-        <div className="relative">
-          <div className="border border-text bg-surface p-[3px]">
-            <div className="overflow-hidden border border-[var(--map-line)]">
-              <Board units={map.units} owners={map.owners} dislodged={map.dislodged} orders={map.orders} labels="full" />
+      <MapLayout
+        map={
+          <div className="relative">
+            <div className="border border-text bg-surface p-[3px]">
+              <div className="overflow-hidden border border-[var(--map-line)]">
+                <Board units={map.units} owners={map.owners} dislodged={map.dislodged} orders={map.orders} labels="full" />
+              </div>
             </div>
+            {banner}
           </div>
-          {banner}
-        </div>
+        }
+      >
         {carousel}
         {waiting}
         {boardCard}
-      </div>
+      </MapLayout>
     )
   }
 

@@ -16,6 +16,7 @@ import { Board } from "@/map/Board"
 import type { HistoryEntry } from "@/server/games"
 import { drawnForRecord, Results } from "./HistoryView"
 import { Button, Card, Choice, ErrorText, Sheet } from "./kit"
+import { MapLayout } from "./layout"
 import { toDrawn, UnitSheet, reachText } from "./OrdersPanel"
 import { decodeScenario, EMPTY_SCENARIO, encodeScenario, type Scenario } from "./scenario"
 import { abbr, orderPlain, placeName, powerName, unitLabelFull, unitName } from "./text"
@@ -130,34 +131,41 @@ export function Sandbox() {
   if (outcome) {
     const { result, record, dropped } = outcome
     return (
-      <div className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h1 className="font-display text-[26px] font-semibold leading-tight">Results</h1>
-            <p className="text-sm text-text-2">{label}</p>
-          </div>
-          <Button variant="ghost" onClick={() => setOutcome(null)}>
-            Edit orders
-          </Button>
-        </div>
-        <div className="flex gap-1.5">
-          {(["orders", "result"] as const).map((k) => (
-            <button
-              key={k}
-              onClick={() => setShow(k)}
-              className={`min-h-10 flex-1 rounded-sm border text-[15px] ${show === k ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}
-            >
-              {k === "orders" ? "Orders" : "Result"}
-            </button>
-          ))}
-        </div>
-        <Card className="overflow-hidden">
-          {show === "orders" ? (
-            <Board key="orders" units={units} owners={{}} orders={drawnForRecord(record)} showCounts={false} />
-          ) : (
-            <Board key="result" units={result.units} owners={{}} dislodged={result.dislodged.map((d) => d.unit)} showCounts={false} />
-          )}
-        </Card>
+      <MapLayout
+        top={
+          <>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h1 className="font-display text-[26px] font-semibold leading-tight">Results</h1>
+                <p className="text-sm text-text-2">{label}</p>
+              </div>
+              <Button variant="ghost" onClick={() => setOutcome(null)}>
+                Edit orders
+              </Button>
+            </div>
+            <div className="flex gap-1.5">
+              {(["orders", "result"] as const).map((k) => (
+                <button
+                  key={k}
+                  onClick={() => setShow(k)}
+                  className={`min-h-10 flex-1 rounded-sm border text-[15px] ${show === k ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}
+                >
+                  {k === "orders" ? "Orders" : "Result"}
+                </button>
+              ))}
+            </div>
+          </>
+        }
+        map={
+          <Card className="overflow-hidden">
+            {show === "orders" ? (
+              <Board key="orders" units={units} owners={{}} orders={drawnForRecord(record)} showCounts={false} />
+            ) : (
+              <Board key="result" units={result.units} owners={{}} dislodged={result.dislodged.map((d) => d.unit)} showCounts={false} />
+            )}
+          </Card>
+        }
+      >
         {dropped.length ? (
           <Card className="space-y-1 p-4 text-sm text-warning">
             {dropped.map((d) => (
@@ -186,7 +194,7 @@ export function Sandbox() {
           Continuing moves to {season === "spring" ? `Fall ${year}` : `Spring ${year + 1}`} with the units where they ended up. Dislodged units are removed — retreats and builds
           aren&apos;t simulated here.
         </p>
-      </div>
+      </MapLayout>
     )
   }
 
@@ -198,50 +206,56 @@ export function Sandbox() {
   const remaining = POWERS.filter((p) => !powers.includes(p))
 
   return (
-    <div className="space-y-3">
-      <div>
-        <h1 className="font-display text-[26px] font-semibold leading-tight">Adjudicator</h1>
-        <p className="text-sm text-text-2">Set up any position, give orders for every power, and see exactly what happens. Nothing is saved; the link holds the whole scenario.</p>
-      </div>
+    <MapLayout
+      top={
+        <>
+          <div>
+            <h1 className="font-display text-[26px] font-semibold leading-tight">Adjudicator</h1>
+            <p className="text-sm text-text-2">Set up any position, give orders for every power, and see exactly what happens. Nothing is saved; the link holds the whole scenario.</p>
+          </div>
 
-      <Card className="flex items-center gap-3 p-3">
-        <label className="flex items-center gap-2 text-sm text-text-2">
-          Year
-          <input
-            inputMode="numeric"
-            aria-label="Year"
-            value={year}
-            onChange={(e) => {
-              const n = Number(e.target.value.replace(/\D/g, ""))
-              if (n <= 2100) update({ year: n || 1901 })
-            }}
-            className="min-h-10 w-20 rounded-lg border border-line bg-surface px-2 text-text"
+          <Card className="flex items-center gap-3 p-3">
+            <label className="flex items-center gap-2 text-sm text-text-2">
+              Year
+              <input
+                inputMode="numeric"
+                aria-label="Year"
+                value={year}
+                onChange={(e) => {
+                  const n = Number(e.target.value.replace(/\D/g, ""))
+                  if (n <= 2100) update({ year: n || 1901 })
+                }}
+                className="min-h-10 w-20 rounded-lg border border-line bg-surface px-2 text-text"
+              />
+            </label>
+            <div className="ml-auto flex gap-1" role="group" aria-label="Season">
+              {(["spring", "fall"] as const).map((s) => (
+                <button
+                  key={s}
+                  aria-pressed={season === s}
+                  onClick={() => update({ season: s })}
+                  className={`min-h-10 rounded-sm border px-4 text-[15px] ${season === s ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}
+                >
+                  {s === "spring" ? "Spring" : "Fall"}
+                </button>
+              ))}
+            </div>
+          </Card>
+        </>
+      }
+      map={
+        <Card className="overflow-hidden">
+          <Board
+            units={units}
+            owners={{}}
+            orders={drawn}
+            showCounts={false}
+            highlight={{ selectable: sel ? undefined : units.map((u) => u.location.province), selected: picker.selected ?? undefined, targets }}
+            onProvinceClick={picker.onMapClick}
           />
-        </label>
-        <div className="ml-auto flex gap-1" role="group" aria-label="Season">
-          {(["spring", "fall"] as const).map((s) => (
-            <button
-              key={s}
-              aria-pressed={season === s}
-              onClick={() => update({ season: s })}
-              className={`min-h-10 rounded-sm border px-4 text-[15px] ${season === s ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}
-            >
-              {s === "spring" ? "Spring" : "Fall"}
-            </button>
-          ))}
-        </div>
-      </Card>
-
-      <Card className="overflow-hidden">
-        <Board
-          units={units}
-          owners={{}}
-          orders={drawn}
-          showCounts={false}
-          highlight={{ selectable: sel ? undefined : units.map((u) => u.location.province), selected: picker.selected ?? undefined, targets }}
-          onProvinceClick={picker.onMapClick}
-        />
-      </Card>
+        </Card>
+      }
+    >
       <p className="text-xs text-text-3">
         {active ? `Tap an empty province to add a ${powerName(active)} unit, or tap a unit to give it an order.` : "Add a power to start placing units."}
       </p>
@@ -360,7 +374,7 @@ export function Sandbox() {
       <Sheet open={!!sel} onClose={picker.close} title={sel ? `${powerName(sel.power)} · ${unitName(sel)}` : ""}>
         {sel && opt ? <UnitSheet unit={sel} opt={opt} units={units} step={step} setStep={setStep} setOrder={picker.setOrder} chooseMove={picker.chooseMove} /> : null}
       </Sheet>
-    </div>
+    </MapLayout>
   )
 }
 

@@ -159,7 +159,7 @@ export function Board({ units, owners, dislodged = [], orders = [], highlight, o
   const rusHatch = `rus-hatch-${uid}`
 
   return (
-    <div className={`relative select-none ${fill ? "flex h-full flex-col" : ""} ${className}`}>
+    <div data-map className={`relative select-none ${fill ? "flex h-full flex-col" : ""} ${className}`}>
       <svg
         ref={svgRef}
         viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}

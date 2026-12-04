@@ -2,6 +2,14 @@
 
 import { boolean, integer, jsonb, pgTable, primaryKey, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core"
 
+/** How a lobby hands out powers, and how its player count is set. */
+export interface LobbySettings {
+  /** pick: players claim seats, the creator finalizes. random: the creator deals. creator: the creator assigns. */
+  assignment: "pick" | "random" | "creator"
+  /** fixed: chosen up front. joined: set by how many have joined when the creator closes joining. */
+  countMode: "fixed" | "joined"
+}
+
 export const games = pgTable(
   "games",
   {
@@ -9,15 +17,28 @@ export const games = pgTable(
     /** Short code used in URLs, e.g. "K7QF2M". */
     code: text("code").notNull(),
     name: text("name").notNull(),
-    playerCount: integer("player_count").notNull(),
-    status: text("status", { enum: ["active", "finished"] }).notNull().default("active"),
+    /** Null only while a "decide when we start" lobby is still taking players. */
+    playerCount: integer("player_count"),
+    /** "lobby": created empty, people join with the invite link, then the creator starts it. */
+    status: text("status", { enum: ["lobby", "active", "finished"] }).notNull().default("active"),
     startKind: text("start_kind", { enum: ["standard", "custom"] }).notNull().default("standard"),
     /** Board features on: the "Update the board" checklist after each turn. Off: app only. */
     physicalBoard: boolean("physical_board").notNull().default(true),
+    /** Left out of the games list on the home page. Anyone with the game code can still open it to watch. */
+    isPrivate: boolean("private").notNull().default(false),
     creatorTokenHash: text("creator_token_hash").notNull(),
     currentPhaseId: integer("current_phase_id"),
     /** { kind: "victory", seat, powers } | { kind: "draw" } */
     result: jsonb("result"),
+    /** Lobby settings while status is "lobby" (null once the game starts). */
+    lobby: jsonb("lobby").$type<LobbySettings>(),
+    /**
+     * The shared invite secret for a lobby (null once the game starts). Unlike the
+     * other tokens it is stored as is, not hashed: the creator has to be able to
+     * show the same link again while the lobby is open. It can only add people to
+     * a game that hasn't started, and Start wipes it.
+     */
+    inviteToken: text("invite_token"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("games_code_idx").on(t.code)],
@@ -29,9 +50,11 @@ export const participants = pgTable("participants", {
     .notNull()
     .references(() => games.id, { onDelete: "cascade" }),
   displayName: text("display_name").notNull(),
-  /** Index into the variant's seats; null for a standalone game master. */
+  /** Index into the variant's seats; null for a standalone game master (or, in a lobby, not assigned yet). */
   seat: integer("seat"),
   isGameMaster: boolean("is_game_master").notNull().default(false),
+  /** False for a game master who doesn't play. */
+  plays: boolean("plays").notNull().default(true),
   /** Hash of the current one-time join token (null once used). */
   joinTokenHash: text("join_token_hash"),
   /** Hash of the device cookie bound to this participant. */

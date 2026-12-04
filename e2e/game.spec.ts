@@ -12,8 +12,10 @@ test("seven phones join by QR, order, lock in, and see the result explained", as
   const creator = await newPhone(browser, device)
   const p = creator.page
 
-  // Create a 7-player game; Anna (Austria) is the game master.
+  // Create a 7-player game on a physical board (for the checklist below); Anna (Austria) is the game master.
   await p.goto("/new")
+  await p.getByRole("button", { name: "Playing on a board" }).click()
+  await expect(p.getByRole("button", { name: "Playing on a board" })).toHaveAttribute("aria-pressed", "true")
   await p.getByPlaceholder("Friday night").fill("E2E game")
   const nameInputs = p.getByPlaceholder("Player name")
   for (let i = 0; i < 7; i++) await nameInputs.nth(i).fill(PLAYERS[i])
@@ -21,12 +23,13 @@ test("seven phones join by QR, order, lock in, and see the result explained", as
   await expect(p).toHaveURL(/\/g\/[A-Z0-9]{6}\/admin$/)
   const code = p.url().split("/g/")[1].split("/")[0]
 
-  // Each player scans their own QR code (we read the link from the QR sheet).
+  // Each player opens their own link (we read it from the invite sheet, which also offers it by text or email).
   const phones: Record<string, Page> = {}
   for (const name of PLAYERS) {
-    const row = p.locator("li", { hasText: name })
-    await row.getByRole("button", { name: "Show QR" }).click()
+    await p.getByRole("button", { name: `Invite ${name}` }).click()
     const url = (await p.getByTestId("join-url").textContent())!.trim()
+    await expect(p.getByRole("img", { name: "QR code" })).toBeVisible()
+    for (const via of ["Text", "Email"]) expect(decodeURIComponent((await p.getByRole("link", { name: via }).getAttribute("href"))!)).toContain(url)
     await p.getByRole("button", { name: "Close" }).click()
     const phone = await newPhone(browser, device)
     await phone.page.goto(url)

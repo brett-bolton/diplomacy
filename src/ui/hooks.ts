@@ -1,12 +1,12 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import type { GameView } from "@/server/games"
+import type { GameView, LobbyView } from "@/server/games"
 import { api, ApiError } from "./api"
 
-/** Polls the game every few seconds (and right away when the tab comes back). */
+/** Polls the game every few seconds (and right away when the tab comes back). Before it starts, the view is the lobby. */
 export function useGame(code: string, intervalMs = 3000) {
-  const [view, setView] = useState<GameView | null>(null)
+  const [view, setView] = useState<GameView | LobbyView | null>(null)
   const [error, setError] = useState<ApiError | null>(null)
   const offset = useRef(0)
   const inFlight = useRef(false)

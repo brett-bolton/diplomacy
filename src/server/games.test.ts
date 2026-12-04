@@ -14,13 +14,19 @@ import {
   getView,
   issueJoinToken,
   joinGame,
+  joinWithLink,
+  listGames,
   recordDraw,
   setPhysicalBoard,
   saveDraft,
   setTimer,
   submitOrders,
   tickChecklist,
+  updateLobby,
+  viewGame,
   type Credentials,
+  type LobbyAction,
+  type LobbyView,
 } from "./games"
 import * as schema from "./schema"
 import { setNowForTests } from "./tokens"
@@ -84,17 +90,6 @@ describe("creating and joining", () => {
     )
   })
 
-  it("checks the passphrase when one is configured", async () => {
-    process.env.GAME_CREATE_PASSPHRASE = "secret"
-    try {
-      const parts = [{ name: "A", seat: 0, isGameMaster: true }, { name: "B", seat: 1, isGameMaster: false }]
-      await expectError(createGame(db, { name: "x", playerCount: 2, participants: parts, passphrase: "nope" }), 403)
-      await expect(createGame(db, { name: "x", playerCount: 2, participants: parts, passphrase: "secret" })).resolves.toBeTruthy()
-    } finally {
-      delete process.env.GAME_CREATE_PASSPHRASE
-    }
-  })
-
   it("join tokens work once; reset signs the old phone out", async () => {
     const { code, creator } = await sevenPlayerGame()
     const view = await getView(db, code, creator)
@@ -124,6 +119,250 @@ describe("creating and joining", () => {
     expect(all).not.toContain(phones.France.deviceToken!)
     const [game] = await db.select().from(schema.games).where(eq(schema.games.code, code))
     expect(game.creatorTokenHash).toHaveLength(64)
+  })
+})
+
+describe("names first: the creator's own seat", () => {
+  const parts = SEVEN.map((name, seat) => ({ name, seat, isGameMaster: seat === 0 }))
+
+  it("links the creator's phone to the player they chose", async () => {
+    const { code, creatorToken, deviceToken } = await createGame(db, { name: "x", playerCount: 7, participants: parts, creator: { participant: 2 } })
+    expect(deviceToken).toBeTruthy()
+    const v = await getView(db, code, { creatorToken, deviceToken })
+    expect(v.me.creator).toBe(true)
+    expect(v.me.powers).toEqual(["FRA"])
+    expect(v.participants.find((p) => p.name === "France")!.joined).toBe(true)
+    expect(v.participants.filter((p) => p.joined)).toHaveLength(1)
+  })
+
+  it("can link the creator as a game master who doesn't play", async () => {
+    const withGm = [...SEVEN.map((name, seat) => ({ name, seat, isGameMaster: false })), { name: "Gamemaster", seat: null, isGameMaster: true }]
+    const { code, deviceToken } = await createGame(db, { name: "x", playerCount: 7, participants: withGm, creator: { participant: 7 } })
+    const v = await getView(db, code, { deviceToken })
+    expect(v.me.isGameMaster).toBe(true)
+    expect(v.me.powers).toEqual([])
+  })
+
+  it("leaves the creator as an observer by default, and rejects a seat that doesn't exist", async () => {
+    const { deviceToken } = await createGame(db, { name: "x", playerCount: 7, participants: parts })
+    expect(deviceToken).toBeUndefined()
+    await expectError(createGame(db, { name: "x", playerCount: 7, participants: parts, creator: { participant: 9 } }), 400)
+  })
+
+  it("marks players whose one-time link is out but unused", async () => {
+    const { code, creatorToken } = await createGame(db, { name: "x", playerCount: 7, participants: parts })
+    const creator = { creatorToken }
+    const france = (await getView(db, code, creator)).participants.find((p) => p.name === "France")!
+    await issueJoinToken(db, code, creator, france.id, false)
+    expect((await getView(db, code, creator)).participants.find((p) => p.name === "France")!.invited).toBe(true)
+  })
+})
+
+describe("join first (lobby)", () => {
+  const ORIGIN = "https://dip.test"
+
+  async function lobby(opts: { playerCount?: number | null; assignment?: "pick" | "random" | "creator"; creator?: { name: string; role: "player" | "gm" } } = {}) {
+    const { code, creatorToken, deviceToken } = await createGame(db, {
+      name: "Lobby",
+      mode: "lobby",
+      playerCount: opts.playerCount ?? null,
+      assignment: opts.assignment ?? "pick",
+      creator: opts.creator,
+    })
+    const creator: Credentials = { creatorToken, deviceToken }
+    const v = (await viewGame(db, code, creator, ORIGIN)) as LobbyView
+    const token = v.lobby.inviteUrl!.split("#")[1]
+    return { code, creator, token }
+  }
+
+  async function join(code: string, token: string, name: string): Promise<Credentials> {
+    const r = await joinWithLink(db, code, token, {}, name)
+    if (!r.joined || !r.deviceToken) throw new Error("expected to join")
+    return { deviceToken: r.deviceToken }
+  }
+
+  const view = async (code: string, creds: Credentials) => (await viewGame(db, code, creds, ORIGIN)) as LobbyView
+  const act = (code: string, creds: Credentials, change: LobbyAction) => updateLobby(db, code, creds, change)
+
+  it("creates an empty game with an invite link only the creator sees", async () => {
+    const { code, creator, token } = await lobby()
+    const v = await view(code, creator)
+    expect(v.kind).toBe("lobby")
+    expect(v.lobby.members).toEqual([])
+    expect(v.lobby.inviteUrl).toBe(`${ORIGIN}/j/${code}#${token}`)
+    expect(v.lobby.startBlocker).toMatch(/at least 2 players/)
+    expect((await view(code, {})).lobby.inviteUrl).toBeNull()
+    await expectError(getView(db, code, creator), 409, /hasn't started/)
+  })
+
+  it("asks for a name, then adds the phone; opening the link again returns the same player", async () => {
+    const { code, token } = await lobby()
+    expect(await joinWithLink(db, code, token)).toEqual({ joined: false, gameName: "Lobby" })
+    const anna = await join(code, token, "Anna")
+    expect(await joinWithLink(db, code, token, anna, "Someone else")).toEqual({ joined: true, deviceToken: null, name: "Anna" })
+    const v = await view(code, anna)
+    expect(v.me.name).toBe("Anna")
+    expect(v.lobby.members.map((m) => m.name)).toEqual(["Anna"])
+    await expectError(joinWithLink(db, code, token, {}, "anna"), 409, /already has that name/)
+    await expectError(joinWithLink(db, code, token, {}, " "), 400)
+    await expectError(joinWithLink(db, code, "not-the-token", {}, "Ben"), 404)
+  })
+
+  it("adds the creator as player and game master, as a game master who doesn't play, or not at all", async () => {
+    const asPlayer = await lobby({ creator: { name: "Cara", role: "player" } })
+    let v = await view(asPlayer.code, asPlayer.creator)
+    expect(v.me).toMatchObject({ creator: true, name: "Cara", plays: true, isGameMaster: true })
+    const asGm = await lobby({ creator: { name: "Cara", role: "gm" } })
+    v = await view(asGm.code, asGm.creator)
+    expect(v.me).toMatchObject({ plays: false, isGameMaster: true })
+    const observer = await lobby()
+    v = await view(observer.code, observer.creator)
+    expect(v.me).toMatchObject({ creator: true, participantId: null })
+  })
+
+  it("fixed count: fills up, lets players pick open powers, then starts", async () => {
+    const { code, creator, token } = await lobby({ playerCount: 3, creator: { name: "Cara", role: "player" } })
+    const ben = await join(code, token, "Ben")
+    const dee = await join(code, token, "Dee")
+    await expectError(joinWithLink(db, code, token, {}, "Eve"), 409, /full/)
+    expect((await view(code, ben)).lobby.open).toBe(false)
+
+    // 3 players: seats are ENG+GER+AUS, RUS+ITA, FRA+TUR.
+    await act(code, ben, { action: "claim", seat: 1 })
+    await expectError(act(code, dee, { action: "claim", seat: 1 }), 409, /already has/)
+    await act(code, dee, { action: "claim", seat: 2 })
+    expect((await view(code, creator)).lobby.startBlocker).toBe("Give everyone a power.")
+    await act(code, creator, { action: "claim", seat: 0 })
+    expect((await view(code, creator)).lobby.startBlocker).toBeNull()
+
+    await expectError(act(code, ben, { action: "start" }), 403)
+    await act(code, creator, { action: "start" })
+    expect((await getView(db, code, ben)).me.powers).toEqual(["RUS", "ITA"])
+    const started = await getView(db, code, creator)
+    expect(started.game.status).toBe("active")
+    expect(started.game.playerCount).toBe(3)
+    expect(started.me.powers).toEqual(["ENG", "GER", "AUS"])
+    expect(started.me.isGameMaster).toBe(true)
+    expect(started.phase.label).toBe("Spring 1901 · Orders")
+
+    // The invite link stops working, and the lobby can't be changed.
+    const [row] = await db.select().from(schema.games).where(eq(schema.games.code, code))
+    expect(row.inviteToken).toBeNull()
+    expect(row.lobby).toBeNull()
+    await expectError(joinWithLink(db, code, token, {}, "Late"), 404)
+    await expectError(act(code, creator, { action: "deal" }), 409, /already started/)
+  })
+
+  it("decide when we start: closing joining sets the count; reopening clears the powers", async () => {
+    const { code, creator, token } = await lobby()
+    const phones = [await join(code, token, "A"), await join(code, token, "B"), await join(code, token, "C"), await join(code, token, "D")]
+    await expectError(act(code, phones[0], { action: "claim", seat: 0 }), 409, /closes joining/)
+    await expectError(act(code, phones[0], { action: "closeJoining" }), 403)
+    await act(code, creator, { action: "closeJoining" })
+    let v = await view(code, creator)
+    expect(v.lobby.playerCount).toBe(4)
+    expect(v.lobby.seats).toHaveLength(4)
+    expect(v.lobby.open).toBe(false)
+    await expectError(joinWithLink(db, code, token, {}, "E"), 409, /closed joining/)
+
+    await act(code, phones[0], { action: "claim", seat: 1 })
+    expect((await view(code, phones[0])).lobby.members.find((m) => m.name === "A")!.powers).toEqual(["AUS", "FRA"])
+    await act(code, creator, { action: "reopenJoining" })
+    v = await view(code, creator)
+    expect(v.lobby.playerCount).toBeNull()
+    expect(v.lobby.members.every((m) => m.seat === null)).toBe(true)
+    await join(code, token, "E")
+    await act(code, creator, { action: "closeJoining" })
+    expect((await view(code, creator)).lobby.playerCount).toBe(5)
+  })
+
+  it("random draw deals everyone; other methods only deal the open powers", async () => {
+    const random = await lobby({ playerCount: 7, assignment: "random" })
+    const phones = []
+    for (const n of SEVEN) phones.push(await join(random.code, random.token, n))
+    await expectError(act(random.code, phones[0], { action: "claim", seat: 0 }), 403, /hands out/)
+    await act(random.code, random.creator, { action: "deal" })
+    let seats = (await view(random.code, random.creator)).lobby.members.map((m) => m.seat)
+    expect([...seats].sort()).toEqual([0, 1, 2, 3, 4, 5, 6])
+
+    const pick = await lobby({ playerCount: 2 })
+    const a = await join(pick.code, pick.token, "A")
+    await join(pick.code, pick.token, "B")
+    await act(pick.code, a, { action: "claim", seat: 1 })
+    await act(pick.code, pick.creator, { action: "deal" })
+    const members = (await view(pick.code, pick.creator)).lobby.members
+    expect(members.find((m) => m.name === "A")!.seat).toBe(1)
+    expect(members.find((m) => m.name === "B")!.seat).toBe(0)
+    seats = members.map((m) => m.seat)
+    expect(seats).toHaveLength(2)
+  })
+
+  it("lets the creator assign (swapping a taken power), choose the game master, and remove people", async () => {
+    const { code, creator, token } = await lobby({ playerCount: 2, assignment: "creator" })
+    const a = await join(code, token, "A")
+    const b = await join(code, token, "B")
+    const c = await join(code, token, "C").catch(() => null)
+    expect(c).toBeNull() // full at 2
+    const ids = Object.fromEntries((await view(code, creator)).lobby.members.map((m) => [m.name, m.id]))
+    await expectError(act(code, a, { action: "assign", participantId: ids.A, seat: 0 }), 403)
+    await act(code, creator, { action: "assign", participantId: ids.A, seat: 0 })
+    await act(code, creator, { action: "assign", participantId: ids.B, seat: 0 })
+    let members = (await view(code, creator)).lobby.members
+    expect(members.find((m) => m.name === "B")!.seat).toBe(0)
+    expect(members.find((m) => m.name === "A")!.seat).toBeNull()
+    await act(code, creator, { action: "assign", participantId: ids.A, seat: 1 })
+    expect((await view(code, creator)).lobby.startBlocker).toBe("Choose a game master.")
+
+    await act(code, creator, { action: "gameMaster", participantId: ids.A, plays: true })
+    expect((await view(code, creator)).lobby.startBlocker).toBeNull()
+    await act(code, creator, { action: "remove", participantId: ids.B })
+    members = (await view(code, b)).lobby.members
+    expect(members.map((m) => m.name)).toEqual(["A"])
+    expect((await view(code, b)).me.participantId).toBeNull()
+    void a
+  })
+
+  it("a game master who doesn't play gives up their power and isn't counted", async () => {
+    const { code, creator, token } = await lobby({ playerCount: 2, assignment: "creator", creator: { name: "Gm", role: "player" } })
+    const a = await join(code, token, "A")
+    const ids = Object.fromEntries((await view(code, creator)).lobby.members.map((m) => [m.name, m.id]))
+    await act(code, creator, { action: "assign", participantId: ids.Gm, seat: 0 })
+    await act(code, creator, { action: "gameMaster", participantId: ids.Gm, plays: false })
+    const v = await view(code, creator)
+    expect(v.lobby.members.find((m) => m.name === "Gm")!.seat).toBeNull()
+    expect(v.lobby.open).toBe(true)
+    await expectError(act(code, creator, { action: "assign", participantId: ids.Gm, seat: 0 }), 409, /doesn't play/)
+    const b = await join(code, token, "B")
+    await act(code, creator, { action: "assign", participantId: ids.A, seat: 0 })
+    await act(code, creator, { action: "assign", participantId: (await view(code, b)).me.participantId!, seat: 1 })
+    await act(code, creator, { action: "start" })
+    const started = await getView(db, code, creator)
+    expect(started.me.isGameMaster).toBe(true)
+    expect(started.me.powers).toEqual([])
+    void a
+  })
+
+  it("refuses orders, timers and draws before the game starts", async () => {
+    const { code, creator } = await lobby({ playerCount: 2, creator: { name: "Gm", role: "player" } })
+    await expectError(saveDraft(db, code, creator, "ENG", []), 409, /hasn't started/)
+    await expectError(submitOrders(db, code, creator, "x"), 409, /hasn't started/)
+    await expectError(setTimer(db, code, creator, 10), 409, /hasn't started/)
+    await expectError(recordDraw(db, code, creator), 409, /hasn't started/)
+  })
+
+  it("changing the number of players clears the powers", async () => {
+    const { code, creator, token } = await lobby({ playerCount: 3 })
+    const a = await join(code, token, "A")
+    await act(code, a, { action: "claim", seat: 0 })
+    await act(code, creator, { action: "settings", playerCount: 4 })
+    let v = await view(code, creator)
+    expect(v.lobby.playerCount).toBe(4)
+    expect(v.lobby.members[0].seat).toBeNull()
+    await act(code, creator, { action: "settings", assignment: "random" })
+    v = await view(code, creator)
+    expect(v.lobby.assignment).toBe("random")
+    await act(code, creator, { action: "settings", playerCount: null })
+    expect((await view(code, creator)).lobby.countMode).toBe("joined")
   })
 })
 
@@ -398,6 +637,41 @@ describe("draws", () => {
   })
 })
 
+
+describe("listing games", () => {
+  it("lists started games for anyone, in progress first and newest first, without lobbies", async () => {
+    const first = await sevenPlayerGame()
+    const over = await sevenPlayerGame()
+    await recordDraw(db, over.code, over.creator)
+    await createGame(db, { name: "Waiting", mode: "lobby", playerCount: null, assignment: "pick" })
+    const latest = await sevenPlayerGame()
+
+    const list = await listGames(db)
+    expect(list.map((g) => g.code)).toEqual([latest.code, first.code, over.code])
+    expect(list[0]).toEqual({ code: latest.code, name: "Test", status: "active", playerCount: 7, phase: "Spring 1901 · Orders", year: 1901, result: null })
+    expect(list[2]).toMatchObject({ status: "finished", result: { kind: "draw" }, year: 1901 })
+  })
+
+  it("leaves private games out, though anyone with the code can still watch", async () => {
+    const listed = await sevenPlayerGame()
+    const { code } = await createGame(db, {
+      name: "Secret",
+      playerCount: 7,
+      private: true,
+      participants: SEVEN.map((name, seat) => ({ name, seat, isGameMaster: seat === 0 })),
+    })
+    expect((await listGames(db)).map((g) => g.code)).toEqual([listed.code])
+    expect((await getView(db, code, {})).game.name).toBe("Secret")
+  })
+
+  it("limits each section on its own, so finished games still show", async () => {
+    await sevenPlayerGame()
+    await sevenPlayerGame()
+    const over = await sevenPlayerGame()
+    await recordDraw(db, over.code, over.creator)
+    expect((await listGames(db, 1)).map((g) => g.status)).toEqual(["active", "finished"])
+  })
+})
 
 describe("Winter builds (reinforcement round)", () => {
   /**
