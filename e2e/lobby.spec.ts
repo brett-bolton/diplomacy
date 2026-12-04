@@ -14,7 +14,7 @@ test("people join with one invite link, pick powers, and the creator starts the 
 
   // Create: players join with a link, the count is decided when we start, players pick, Cara plays.
   await cara.goto("/new")
-  await expect(cara.getByRole("button", { name: "Playing on a board" })).toHaveAttribute("aria-pressed", "true")
+  await expect(cara.getByRole("button", { name: "App only" })).toHaveAttribute("aria-pressed", "true")
   await cara.getByPlaceholder("Friday night").fill("E2E lobby")
   await cara.getByRole("button", { name: "Players join with a link" }).click()
   await expect(cara.getByRole("button", { name: "Decide when we start" })).toHaveAttribute("aria-pressed", "true")

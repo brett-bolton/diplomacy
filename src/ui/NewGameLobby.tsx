@@ -21,7 +21,7 @@ export function NewGameLobby({ common, head }: { common: CommonFields; head: Rea
   const [assignment, setAssignment] = useState<LobbySettings["assignment"]>("pick")
   const [role, setRole] = useState<"player" | "gm" | "observer">("player")
   const [yourName, setYourName] = useState("")
-  const [physicalBoard, setPhysicalBoard] = useState(true)
+  const [physicalBoard, setPhysicalBoard] = useState(false)
 
   function input() {
     return {
@@ -56,6 +56,30 @@ export function NewGameLobby({ common, head }: { common: CommonFields; head: Rea
     >
       {head}
       <Card className="space-y-3 p-4">
+        <span className="text-sm font-medium">You</span>
+        <Segmented
+          label="Your role"
+          options={[
+            { value: "player" as const, label: "Playing" },
+            { value: "gm" as const, label: "Game master only" },
+            { value: "observer" as const, label: "Not joining" },
+          ]}
+          value={role}
+          onChange={setRole}
+        />
+        {role !== "observer" ? (
+          <input className={inputCls} value={yourName} onChange={(e) => setYourName(e.target.value)} placeholder="Your name" maxLength={40} aria-label="Your name" />
+        ) : null}
+        <p className="text-xs text-text-3">
+          {role === "player"
+            ? "You join as the first player and the game master. You can hand the game master role to someone else in the lobby."
+            : role === "gm"
+              ? "You run the turn timer but don't play. You never see anyone's orders early."
+              : "You set the game up and share the invite. Choose a game master from the players in the lobby."}
+        </p>
+      </Card>
+
+      <Card className="space-y-3 p-4">
         <span className="text-sm font-medium">Number of players</span>
         <Segmented
           label="How many players"
@@ -89,30 +113,6 @@ export function NewGameLobby({ common, head }: { common: CommonFields; head: Rea
           onChange={setAssignment}
         />
         <p className="text-xs text-text-3">{ASSIGNMENT_HINTS[assignment]}</p>
-      </Card>
-
-      <Card className="space-y-3 p-4">
-        <span className="text-sm font-medium">You</span>
-        <Segmented
-          label="Your role"
-          options={[
-            { value: "player" as const, label: "Playing" },
-            { value: "gm" as const, label: "Game master only" },
-            { value: "observer" as const, label: "Not joining" },
-          ]}
-          value={role}
-          onChange={setRole}
-        />
-        {role !== "observer" ? (
-          <input className={inputCls} value={yourName} onChange={(e) => setYourName(e.target.value)} placeholder="Your name" maxLength={40} aria-label="Your name" />
-        ) : null}
-        <p className="text-xs text-text-3">
-          {role === "player"
-            ? "You join as the first player and the game master. You can hand the game master role to someone else in the lobby."
-            : role === "gm"
-              ? "You run the turn timer but don't play. You never see anyone's orders early."
-              : "You set the game up and share the invite. Choose a game master from the players in the lobby."}
-        </p>
       </Card>
 
       <BoardChoice value={physicalBoard} onChange={setPhysicalBoard} />

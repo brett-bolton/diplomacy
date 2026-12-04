@@ -5,9 +5,11 @@ import { expect, test, type Page } from "@playwright/test"
 
 const PLAYERS = ["Austria", "England", "France", "Germany", "Italy", "Russia", "Turkey"]
 
-test("new game: choose app only, then switch board features on from setup", async ({ page }) => {
+test("new game: app only by default, then switch board features on from setup", async ({ page }) => {
   await page.goto("/new")
+  await expect(page.getByRole("button", { name: "App only" })).toHaveAttribute("aria-pressed", "true")
   // Choosing first also proves the page has hydrated before we type names.
+  await page.getByRole("button", { name: "Playing on a board" }).click()
   await expect(page.getByRole("button", { name: "Playing on a board" })).toHaveAttribute("aria-pressed", "true")
   await page.getByRole("button", { name: "App only" }).click()
   await expect(page.getByRole("button", { name: "App only" })).toHaveAttribute("aria-pressed", "true")

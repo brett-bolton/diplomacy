@@ -12,8 +12,10 @@ test("seven phones join by QR, order, lock in, and see the result explained", as
   const creator = await newPhone(browser, device)
   const p = creator.page
 
-  // Create a 7-player game; Anna (Austria) is the game master.
+  // Create a 7-player game on a physical board (for the checklist below); Anna (Austria) is the game master.
   await p.goto("/new")
+  await p.getByRole("button", { name: "Playing on a board" }).click()
+  await expect(p.getByRole("button", { name: "Playing on a board" })).toHaveAttribute("aria-pressed", "true")
   await p.getByPlaceholder("Friday night").fill("E2E game")
   const nameInputs = p.getByPlaceholder("Player name")
   for (let i = 0; i < 7; i++) await nameInputs.nth(i).fill(PLAYERS[i])

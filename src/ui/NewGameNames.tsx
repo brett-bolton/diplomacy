@@ -35,7 +35,7 @@ export function NewGameNames({ common, head }: { common: CommonFields; head: Rea
   const [gmName, setGmName] = useState("")
   const [me, setMe] = useState<Me>("none")
   const [start, setStart] = useState<"standard" | "custom">("standard")
-  const [physicalBoard, setPhysicalBoard] = useState(true)
+  const [physicalBoard, setPhysicalBoard] = useState(false)
   const [custom, setCustom] = useState<CustomPosition>(standardPosition)
 
   const variant = VARIANTS[count]
