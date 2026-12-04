@@ -72,6 +72,7 @@ export function NewGameNames({ common, head }: { common: CommonFields; head: Rea
     return {
       name: common.name.trim() || "Diplomacy",
       passphrase: common.passphrase || undefined,
+      private: common.isPrivate,
       mode: "names" as const,
       playerCount: count,
       participants,
@@ -99,6 +100,7 @@ export function NewGameNames({ common, head }: { common: CommonFields; head: Rea
       value: me === "none" ? <Unset>Not playing on this phone</Unset> : me < seats.length ? `${names[me]?.trim() || "Player"} · ${seatLabel(seats[me])}` : `${gmName.trim() || "Game master"} · not playing`,
     },
     { label: "Board", value: physicalBoard ? "Playing on a board" : "App only" },
+    { label: "Games list", value: common.isPrivate ? "Private" : "Listed" },
     { label: "Start", value: start === "standard" ? "Standard" : `In progress · ${custom.season === "spring" ? "Spring" : "Fall"} ${custom.year}` },
   ]
 

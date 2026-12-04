@@ -15,6 +15,7 @@ import {
   issueJoinToken,
   joinGame,
   joinWithLink,
+  listGames,
   recordDraw,
   setPhysicalBoard,
   saveDraft,
@@ -647,6 +648,41 @@ describe("draws", () => {
   })
 })
 
+
+describe("listing games", () => {
+  it("lists started games for anyone, in progress first and newest first, without lobbies", async () => {
+    const first = await sevenPlayerGame()
+    const over = await sevenPlayerGame()
+    await recordDraw(db, over.code, over.creator)
+    await createGame(db, { name: "Waiting", mode: "lobby", playerCount: null, assignment: "pick" })
+    const latest = await sevenPlayerGame()
+
+    const list = await listGames(db)
+    expect(list.map((g) => g.code)).toEqual([latest.code, first.code, over.code])
+    expect(list[0]).toEqual({ code: latest.code, name: "Test", status: "active", playerCount: 7, phase: "Spring 1901 · Orders", year: 1901, result: null })
+    expect(list[2]).toMatchObject({ status: "finished", result: { kind: "draw" }, year: 1901 })
+  })
+
+  it("leaves private games out, though anyone with the code can still watch", async () => {
+    const listed = await sevenPlayerGame()
+    const { code } = await createGame(db, {
+      name: "Secret",
+      playerCount: 7,
+      private: true,
+      participants: SEVEN.map((name, seat) => ({ name, seat, isGameMaster: seat === 0 })),
+    })
+    expect((await listGames(db)).map((g) => g.code)).toEqual([listed.code])
+    expect((await getView(db, code, {})).game.name).toBe("Secret")
+  })
+
+  it("limits each section on its own, so finished games still show", async () => {
+    await sevenPlayerGame()
+    await sevenPlayerGame()
+    const over = await sevenPlayerGame()
+    await recordDraw(db, over.code, over.creator)
+    expect((await listGames(db, 1)).map((g) => g.status)).toEqual(["active", "finished"])
+  })
+})
 
 describe("Winter builds (reinforcement round)", () => {
   /**

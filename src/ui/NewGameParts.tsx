@@ -15,6 +15,8 @@ export const inputCls = "min-h-11 w-full rounded-xl border border-line bg-surfac
 export interface CommonFields {
   name: string
   passphrase: string
+  /** Left out of the games list on the home page. */
+  isPrivate: boolean
 }
 
 /** Side-by-side boxed choices (two or three across). */

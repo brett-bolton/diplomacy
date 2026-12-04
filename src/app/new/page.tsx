@@ -9,8 +9,9 @@ import { Segmented, inputCls } from "@/ui/NewGameParts"
 export default function NewGame() {
   const [name, setName] = useState("")
   const [passphrase, setPassphrase] = useState("")
+  const [isPrivate, setIsPrivate] = useState(false)
   const [mode, setMode] = useState<"names" | "lobby">("names")
-  const common = { name, passphrase }
+  const common = { name, passphrase, isPrivate }
 
   // The cards both ways of setting up share; each form puts them first.
   const head = (
@@ -24,6 +25,25 @@ export default function NewGame() {
           <span className="text-sm text-text-2">Group passphrase (if your group set one)</span>
           <input className={inputCls} type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} autoComplete="off" />
         </label>
+      </Card>
+
+      <Card className="space-y-3 p-4">
+        <span className="text-sm font-medium">Games list</span>
+        <Segmented
+          label="Games list"
+          options={[
+            { value: false, label: "Listed" },
+            { value: true, label: "Private" },
+          ]}
+          value={isPrivate}
+          onChange={setIsPrivate}
+        />
+        <p className="text-xs text-text-3">
+          {isPrivate
+            ? "Left out of the games list on the home page. Only people with the game code or a link can open it."
+            : "Shown in the games list on the home page, where anyone can open it to watch."}{" "}
+          <span className="font-medium text-text-2">You can&apos;t change this after the game is created.</span>
+        </p>
       </Card>
 
       <Card className="space-y-3 p-4">

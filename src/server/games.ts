@@ -4,7 +4,7 @@
 // runs in one transaction that locks the current phase row (SELECT … FOR UPDATE),
 // so the last submit or the timer expiry adjudicates exactly once.
 
-import { and, asc, eq } from "drizzle-orm"
+import { and, asc, desc, eq } from "drizzle-orm"
 import { adjustmentDelta, supplyCenterCounts } from "@/engine/adjudicate/adjust"
 import { checklist, type ChecklistStep } from "@/engine/checklist"
 import { checkCustomPosition, type CustomPosition } from "@/engine/custom"
@@ -91,6 +91,8 @@ export interface CreateGameInput {
   custom?: CustomPosition
   /** Board features (the "Update the board" checklist). Default: on. */
   physicalBoard?: boolean
+  /** Leave the game out of the home page's games list. Default: listed. */
+  private?: boolean
   /** Lobby only: how powers are handed out. Default: players pick. */
   assignment?: LobbySettings["assignment"]
   creator?: CreatorSeat
@@ -179,6 +181,7 @@ export async function createGame(db: Db, input: CreateGameInput): Promise<{ code
       playerCount,
       startKind: input.custom ? "custom" : "standard",
       physicalBoard: input.physicalBoard ?? true,
+      isPrivate: input.private === true,
       creatorTokenHash: hashToken(creatorToken),
     })
     await tx.insert(participants).values(
@@ -222,6 +225,7 @@ async function createLobby(db: Db, input: CreateGameInput, name: string): Promis
       status: "lobby",
       startKind: "standard",
       physicalBoard: input.physicalBoard ?? true,
+      isPrivate: input.private === true,
       creatorTokenHash: hashToken(creatorToken),
       lobby: { assignment, countMode: playerCount === null ? "joined" : "fixed" },
       inviteToken: newToken(),
@@ -639,6 +643,59 @@ export interface GameView {
   checklist: { phaseId: number; label: string; steps: ChecklistStep[]; ticks: number[]; synced: boolean } | null
   /** Board features off: what changed in the latest turn. */
   lastTurn: { label: string; summary: TurnSummary } | null
+}
+
+/** A started game, as the home page lists it. */
+export interface GameListing {
+  code: string
+  name: string
+  status: "active" | "finished"
+  playerCount: number
+  /** The current phase, e.g. "Fall 1903 · Orders"; for a finished game, the one it ended in. */
+  phase: string | null
+  year: number | null
+  result: GameState["result"] | null
+}
+
+/**
+ * Every started game that isn't private, for anyone to open and watch: games
+ * in progress, then finished ones, each newest first and each up to `limit`.
+ * Lobbies are left out.
+ * Reads only the columns the list shows, since the home page fetches it on
+ * every visit.
+ */
+export async function listGames(db: Db, limit = 50): Promise<GameListing[]> {
+  const section = (status: "active" | "finished") =>
+    db
+      .select({
+        code: games.code,
+        name: games.name,
+        playerCount: games.playerCount,
+        result: games.result,
+        year: phases.year,
+        season: phases.season,
+        phase: phases.phase,
+      })
+      .from(games)
+      .leftJoin(phases, eq(phases.id, games.currentPhaseId))
+      .where(and(eq(games.status, status), eq(games.isPrivate, false)))
+      .orderBy(desc(games.createdAt))
+      .limit(limit)
+      .then((rows) =>
+        rows.map(
+          (r): GameListing => ({
+            code: r.code,
+            name: r.name,
+            status,
+            playerCount: r.playerCount ?? 0,
+            phase: r.year !== null && r.season && r.phase ? phaseLabel({ year: r.year, season: r.season, phase: r.phase }) : null,
+            year: r.year,
+            result: (r.result as GameState["result"]) ?? null,
+          }),
+        ),
+      )
+  const [active, finished] = await Promise.all([section("active"), section("finished")])
+  return [...active, ...finished]
 }
 
 /** The game after it has started (a lobby has no view yet: use `viewGame`). */

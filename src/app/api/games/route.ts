@@ -1,5 +1,6 @@
+import { connection } from "next/server"
 import { getDb } from "@/server/db"
-import { createGame, type CreateGameInput } from "@/server/games"
+import { createGame, listGames, type CreateGameInput } from "@/server/games"
 import { creatorCookie, deviceCookie, handle, readJson, setIdentityCookie } from "@/server/http"
 
 export async function POST(req: Request) {
@@ -11,4 +12,10 @@ export async function POST(req: Request) {
     if (deviceToken) await setIdentityCookie(deviceCookie(code), deviceToken)
     return { code }
   })
+}
+
+/** Every started game, for the home page. */
+export async function GET() {
+  await connection()
+  return handle(async () => ({ games: await listGames(getDb()) }))
 }

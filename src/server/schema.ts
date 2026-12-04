@@ -24,6 +24,8 @@ export const games = pgTable(
     startKind: text("start_kind", { enum: ["standard", "custom"] }).notNull().default("standard"),
     /** Board features on: the "Update the board" checklist after each turn. Off: app only. */
     physicalBoard: boolean("physical_board").notNull().default(true),
+    /** Left out of the games list on the home page. Anyone with the game code can still open it to watch. */
+    isPrivate: boolean("private").notNull().default(false),
     creatorTokenHash: text("creator_token_hash").notNull(),
     currentPhaseId: integer("current_phase_id"),
     /** { kind: "victory", seat, powers } | { kind: "draw" } */

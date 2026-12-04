@@ -74,7 +74,7 @@ function GamePage() {
 
   return (
     // --sticky-top: the header's height, so a map kept in view on a laptop sits just below it.
-    <main className="safe-bottom mx-auto w-full max-w-md flex-1 px-3 lg:max-w-6xl lg:px-6 lg:[--sticky-top:7.5rem]">
+    <main className="safe-bottom mx-auto w-full max-w-md flex-1 px-3 lg:max-w-6xl lg:px-6 lg:[--sticky-top:8.25rem]">
       <div className="safe-top sticky top-0 z-30 -mx-3 border-b border-line-strong bg-bg/95 px-3 pt-3 backdrop-blur lg:-mx-6 lg:px-6">
         <PhaseHeader view={view} serverNow={serverNow} onExpire={onExpire} />
         <nav className="mt-2 flex gap-[22px] px-1" aria-label="Sections">

@@ -1,6 +1,6 @@
 // Client-side API helpers.
 
-import type { AnyOrder, CreateGameInput, GameView, HistoryEntry, LobbyAction, LobbyView } from "@/server/games"
+import type { AnyOrder, CreateGameInput, GameListing, GameView, HistoryEntry, LobbyAction, LobbyView } from "@/server/games"
 import type { Power } from "@/engine/types"
 
 export class ApiError extends Error {
@@ -28,6 +28,8 @@ const g = (code: string) => `/api/games/${encodeURIComponent(code)}`
 
 export const api = {
   create: (input: CreateGameInput) => call<{ code: string }>("POST", "/api/games", input),
+  /** Every started game, in progress first. */
+  games: () => call<{ games: GameListing[] }>("GET", "/api/games"),
   /** The lobby before the game starts, the full view after. */
   view: (code: string) => call<GameView | LobbyView>("GET", g(code)),
   /** A one-time link, or the lobby's invite link (which answers `joined: false` until a name is given). */

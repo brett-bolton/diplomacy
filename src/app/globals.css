@@ -204,11 +204,21 @@ textarea {
   font-size: 16px;
 }
 
-.safe-top {
-  padding-top: max(env(safe-area-inset-top), 0px);
+/* Room for the notch and status bar when the app runs from the home screen.
+   A spacer rather than padding, so it adds to the element's own top padding
+   (py-10 and the like) instead of replacing it. */
+.safe-top::before {
+  content: "";
+  display: block;
+  height: env(safe-area-inset-top);
 }
 .safe-bottom {
   padding-bottom: max(env(safe-area-inset-bottom), 12px);
+}
+
+/* The map credit (in the root layout) shows only on pages that draw the map. */
+body:not(:has([data-map])) > .map-credit {
+  display: none;
 }
 
 /* A map plate: a double rule, like an engraved atlas page. */

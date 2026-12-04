@@ -27,6 +27,7 @@ export function NewGameLobby({ common, head }: { common: CommonFields; head: Rea
     return {
       name: common.name.trim() || "Diplomacy",
       passphrase: common.passphrase || undefined,
+      private: common.isPrivate,
       mode: "lobby" as const,
       playerCount: countMode === "fixed" ? count : null,
       assignment,
@@ -44,6 +45,7 @@ export function NewGameLobby({ common, head }: { common: CommonFields; head: Rea
       value: role === "observer" ? <Unset>Not joining</Unset> : `${yourName.trim() || "You"} · ${role === "player" ? "playing, game master" : "game master only"}`,
     },
     { label: "Board", value: physicalBoard ? "Playing on a board" : "App only" },
+    { label: "Games list", value: common.isPrivate ? "Private" : "Listed" },
     { label: "Invites", value: "One shared link" },
   ]
 
