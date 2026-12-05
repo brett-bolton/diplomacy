@@ -10,7 +10,7 @@ import { locKey, type Coast, type Location, type Power, type ProvinceId, type Un
 import type { DrawnOrder } from "@/map/Board"
 import { Board, PieceIcon } from "@/map/Board"
 import type { GameView } from "@/server/games"
-import { api } from "./api"
+import { api, ApiError } from "./api"
 import { Button, Card, Choice, ChoiceList, ErrorText, Pill, Plate, SealIcon, Sheet, tabClass } from "./kit"
 import { MapLayout } from "./layout"
 import { abbr, newRequestId, orderNotation, orderPlain, placeName, placeWithAbbr, powerName, unitLabel, unitLabelFull, unitName, type AnyOrder } from "./text"
@@ -33,6 +33,10 @@ export function OrdersPanel({ view, code, onChanged, top }: { view: GameView; co
   const [submitting, setSubmitting] = useState(false)
   const [activePower, setActivePower] = useState<Power | undefined>(required[0])
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
+  // This panel is one phase's orders (it is remounted for the next), so everything it sends names that phase.
+  const phaseId = view.phase.id
+  /** One id for this phase's submit, kept across retries. */
+  const requestId = useRef<string | null>(null)
 
   const setPowerOrders = useCallback(
     (power: Power, orders: AnyOrder[]) => {
@@ -41,16 +45,18 @@ export function OrdersPanel({ view, code, onChanged, top }: { view: GameView; co
       clearTimeout(timers.current[power])
       timers.current[power] = setTimeout(async () => {
         try {
-          await api.saveDraft(code, power, orders)
+          await api.saveDraft(code, phaseId, power, orders)
           setSaving("saved")
           setSaveError(null)
         } catch (e) {
           setSaving("error")
           setSaveError((e as Error).message)
+          // The phase is over (timer, or everyone else is in): show the new one.
+          if (e instanceof ApiError && e.status === 409) onChanged()
         }
       }, 400)
     },
-    [code],
+    [code, phaseId, onChanged],
   )
 
   if (view.game.status !== "active") {
@@ -96,13 +102,16 @@ export function OrdersPanel({ view, code, onChanged, top }: { view: GameView; co
       // Make sure the latest drafts are saved before locking.
       for (const p of required) {
         clearTimeout(timers.current[p])
-        await api.saveDraft(code, p, drafts[p] ?? [])
+        await api.saveDraft(code, phaseId, p, drafts[p] ?? [])
       }
-      await api.submit(code, newRequestId())
+      requestId.current ??= newRequestId()
+      await api.submit(code, phaseId, requestId.current)
       setStep("edit")
       onChanged()
     } catch (e) {
       setSubmitError((e as Error).message)
+      // The phase is over: nothing was locked in. Show the new one.
+      if (e instanceof ApiError && e.status === 409) onChanged()
     } finally {
       setSubmitting(false)
     }

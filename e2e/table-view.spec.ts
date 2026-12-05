@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { openPhase } from "./api"
 
 // The table view: the game on a TV in the living room while everyone plays on
 // their phones. Who's still ordering, every territory named, and each turn's
@@ -73,8 +74,8 @@ test("the TV shows who's still ordering, then reveals the turn on the map", asyn
   await expect(map.locator("text", { hasText: "(StP)" })).toHaveText("St Petersburg(StP)")
 
   // England locks in: the TV shows England ready, never what it ordered.
-  expect((await page.request.put(`/api/games/${code}/orders`, { data: { power: "ENG", orders: [{ kind: "move", unit: "nth", to: { province: "nwy" } }] } })).ok()).toBe(true)
-  expect((await page.request.post(`/api/games/${code}/submit`, { data: { requestId: "eng" } })).ok()).toBe(true)
+  expect((await page.request.put(`/api/games/${code}/orders`, { data: { phaseId: await openPhase(page.request, code), power: "ENG", orders: [{ kind: "move", unit: "nth", to: { province: "nwy" } }] } })).ok()).toBe(true)
+  expect((await page.request.post(`/api/games/${code}/submit`, { data: { phaseId: await openPhase(page.request, code), requestId: "eng" } })).ok()).toBe(true)
   await expect(tv.getByText("Waiting on 1 of 2")).toBeVisible({ timeout: 10_000 })
   await expect(tv.getByRole("status")).toHaveCount(0) // no reveal yet
 
@@ -83,7 +84,7 @@ test("the TV shows who's still ordering, then reveals the turn on the map", asyn
   await expect(turns.getByRole("button")).toHaveText(["Spring 1901in progress"])
 
   // France locks in, the turn is adjudicated, and the TV shows its orders by itself.
-  expect((await france.request.post(`/api/games/${code}/submit`, { data: { requestId: "fra" } })).ok()).toBe(true)
+  expect((await france.request.post(`/api/games/${code}/submit`, { data: { phaseId: await openPhase(france.request, code), requestId: "fra" } })).ok()).toBe(true)
   await expect(tv.getByRole("status")).toHaveText("Spring 1901 · the orders", { timeout: 10_000 })
   await expect(turns.getByRole("button")).toHaveText(["Spring 1901orders", "Fall 1901in progress"])
   await expect(turns.getByRole("button", { name: "Spring 1901 orders" })).toHaveAttribute("aria-pressed", "true")

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { openPhase } from "./api"
 
 // Winter builds on a phone: Russia has one build with St Petersburg (two coasts)
 // and Moscow (inland) open. The player picks a fleet on one coast, changes to
@@ -33,7 +34,7 @@ test("builds a fleet on the chosen coast of St Petersburg", async ({ page }) => 
   const { url } = await (await page.request.post(`/api/games/${code}/participants/${russia.id}/link`, { data: {} })).json()
   await page.goto(url)
   await expect(page).toHaveURL(new RegExp(`/g/${code}$`))
-  expect((await page.request.post(`/api/games/${code}/submit`, { data: { requestId: "fall" } })).ok()).toBe(true)
+  expect((await page.request.post(`/api/games/${code}/submit`, { data: { phaseId: await openPhase(page.request, code), requestId: "fall" } })).ok()).toBe(true)
 
   // Winter: the build screen.
   await page.reload()

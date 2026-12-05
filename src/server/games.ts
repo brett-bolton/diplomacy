@@ -24,7 +24,7 @@ import {
   type GameState,
   type PhaseRecord,
 } from "@/engine/phase"
-import { POWERS, type Power, type ProvinceId } from "@/engine/types"
+import { POWERS, type Coast, type Location, type Power, type ProvinceId, type Unit, type UnitType } from "@/engine/types"
 import { variant, type Variant } from "@/engine/variants"
 import type { Db, Tx } from "./db"
 import { games, orderSets, participants, phases, type LobbySettings } from "./schema"
@@ -140,17 +140,73 @@ async function freeGameCode(tx: Tx): Promise<string> {
   return code
 }
 
-export async function createGame(db: Db, input: CreateGameInput): Promise<{ code: string; creatorToken: string; deviceToken?: string }> {
+/** An optional on/off setting: left out, or a real boolean. */
+function checkFlag(raw: unknown, fallback: boolean): boolean {
+  if (raw === undefined || raw === null) return fallback
+  if (typeof raw !== "boolean") fail(400, "Choose on or off.")
+  return raw as boolean
+}
+
+const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x)
+
+/** The people of a names-first game, in the shape the game stores: nothing else a client sent is kept. */
+function parseParticipants(raw: unknown): NewParticipant[] {
+  if (raw !== undefined && !Array.isArray(raw)) fail(400, "Players must be a list.")
+  const list = (raw ?? []) as unknown[]
+  if (list.length > 8) fail(400, "Too many players.")
+  return list.map((item): NewParticipant => {
+    if (!isRecord(item)) fail(400, "Each player needs a name.")
+    const p = item as Record<string, unknown>
+    if (p.seat !== null && !Number.isInteger(p.seat)) fail(400, "Every seat needs exactly one player.")
+    return { name: checkName(p.name), seat: p.seat as number | null, isGameMaster: p.isGameMaster === true }
+  })
+}
+
+const BAD_POSITION = "That starting position isn't valid."
+
+/** A custom start in the engine's own types; whether it's a legal position is `checkCustomPosition`'s job. */
+function parseCustomPosition(raw: unknown): CustomPosition {
+  if (!isRecord(raw) || !Array.isArray(raw.units) || !isRecord(raw.owners)) fail(400, BAD_POSITION)
+  const { year, season, units, owners } = raw as { year: unknown; season: unknown; units: unknown[]; owners: Record<string, unknown> }
+  if (typeof year !== "number" || (season !== "spring" && season !== "fall")) fail(400, BAD_POSITION)
+  if (units.length > 60 || Object.keys(owners).length > 60) fail(400, BAD_POSITION)
+  const isText = (x: unknown): x is string => typeof x === "string" && x.length <= 8
+  return {
+    year: year as number,
+    season: season as "spring" | "fall",
+    units: units.map((item): Unit => {
+      if (!isRecord(item) || !isRecord(item.location)) fail(400, BAD_POSITION)
+      const u = item as { power: unknown; type: unknown; location: { province: unknown; coast: unknown } }
+      if (!isText(u.power) || (u.type !== "A" && u.type !== "F") || !isText(u.location.province)) fail(400, BAD_POSITION)
+      if (u.location.coast !== undefined && !COASTS.includes(u.location.coast as string)) fail(400, BAD_POSITION)
+      const location: Location = u.location.coast === undefined ? { province: u.location.province as string } : { province: u.location.province as string, coast: u.location.coast as Coast }
+      return { power: u.power as Power, type: u.type as UnitType, location }
+    }),
+    owners: Object.fromEntries(
+      Object.entries(owners).map(([province, power]) => {
+        if (!isText(province) || !isText(power)) fail(400, BAD_POSITION)
+        return [province, power as Power]
+      }),
+    ),
+  }
+}
+
+export async function createGame(db: Db, raw: CreateGameInput): Promise<{ code: string; creatorToken: string; deviceToken?: string }> {
+  if (!isRecord(raw)) fail(400, "Invalid request.")
+  const input = raw
+  if (input.name !== undefined && input.name !== null && typeof input.name !== "string") fail(400, "The game name must be text.")
   const name = input.name?.trim() || "Diplomacy"
   if (name.length > 60) fail(400, "Keep the game name under 60 characters.")
-  if (input.mode === "lobby") return createLobby(db, input, name)
+  if (input.creator !== undefined && input.creator !== null && !isRecord(input.creator)) fail(400, "Choose whether you're playing.")
+  const physicalBoard = checkFlag(input.physicalBoard, true)
+  const isPrivate = checkFlag(input.private, false)
+  if (input.mode === "lobby") return createLobby(db, input, name, physicalBoard, isPrivate)
   if (input.mode !== undefined && input.mode !== "names") fail(400, "Choose how players get in.")
 
   const playerCount = checkCount(input.playerCount)
   const v = variant(playerCount)
-  const people = Array.isArray(input.participants) ? input.participants : []
+  const people = parseParticipants(input.participants)
   checkSeats(v, people)
-  for (const p of people) checkName(p.name)
   const creator = input.creator
   if (creator && !("participant" in creator && Number.isInteger(creator.participant) && creator.participant >= 0 && creator.participant < people.length)) {
     fail(400, "Choose which player you are, or that you're not playing.")
@@ -159,9 +215,10 @@ export async function createGame(db: Db, input: CreateGameInput): Promise<{ code
 
   let state: GameState
   if (input.custom) {
-    const check = checkCustomPosition(input.custom, playerCount)
+    const custom = parseCustomPosition(input.custom)
+    const check = checkCustomPosition(custom, playerCount)
     if (check.errors.length) fail(400, check.errors.join(" "))
-    state = customGame(playerCount, input.custom)
+    state = customGame(playerCount, custom)
   } else {
     state = newGame(playerCount)
   }
@@ -177,15 +234,15 @@ export async function createGame(db: Db, input: CreateGameInput): Promise<{ code
       name,
       playerCount,
       startKind: input.custom ? "custom" : "standard",
-      physicalBoard: input.physicalBoard ?? true,
-      isPrivate: input.private === true,
+      physicalBoard,
+      isPrivate,
       creatorTokenHash: hashToken(creatorToken),
     })
     await tx.insert(participants).values(
       people.map((p, i) => ({
         id: newId(),
         gameId,
-        displayName: p.name.trim(),
+        displayName: p.name,
         seat: p.seat,
         isGameMaster: p.isGameMaster,
         plays: p.seat !== null,
@@ -199,9 +256,15 @@ export async function createGame(db: Db, input: CreateGameInput): Promise<{ code
 }
 
 /** Join first: an empty game people join with the invite link. No phase until the creator starts it. */
-async function createLobby(db: Db, input: CreateGameInput, name: string): Promise<{ code: string; creatorToken: string; deviceToken?: string }> {
+async function createLobby(
+  db: Db,
+  input: CreateGameInput,
+  name: string,
+  physicalBoard: boolean,
+  isPrivate: boolean,
+): Promise<{ code: string; creatorToken: string; deviceToken?: string }> {
   if (input.custom) fail(400, "A game players join with a link starts from the standard position.")
-  if (input.participants?.length) fail(400, "Players add themselves with the invite link.")
+  if (Array.isArray(input.participants) ? input.participants.length : input.participants) fail(400, "Players add themselves with the invite link.")
   const playerCount = input.playerCount === null || input.playerCount === undefined ? null : checkCount(input.playerCount)
   const assignment = input.assignment ?? "pick"
   if (!ASSIGNMENTS.includes(assignment)) fail(400, "Choose how powers are handed out.")
@@ -221,8 +284,8 @@ async function createLobby(db: Db, input: CreateGameInput, name: string): Promis
       playerCount,
       status: "lobby",
       startKind: "standard",
-      physicalBoard: input.physicalBoard ?? true,
-      isPrivate: input.private === true,
+      physicalBoard,
+      isPrivate,
       creatorTokenHash: hashToken(creatorToken),
       lobby: { assignment, countMode: playerCount === null ? "joined" : "fixed" },
       inviteToken: newToken(),
@@ -826,15 +889,31 @@ async function latestTurn(tx: Tx, game: GameRow): Promise<PhaseRow[]> {
 // ---------------------------------------------------------------------------
 // Orders
 
-/** Save (replace) the draft orders for one of the caller's powers. */
-export async function saveDraft(db: Db, code: string, creds: Credentials, power: Power, orders: AnyOrder[]): Promise<void> {
+const PHASE_MOVED_ON = "That turn has already been adjudicated. Nothing was changed: check the new position and give your orders again."
+
+/**
+ * Orders are written for one phase. A request that names another phase is
+ * stale (the timer ran out, or it's a retry of the submit that adjudicated), so
+ * it must never touch the phase that is open now.
+ */
+function assertPhase(phase: PhaseRow, phaseId: number | undefined) {
+  if (phaseId !== undefined && phase.id !== phaseId) fail(409, PHASE_MOVED_ON)
+}
+
+/**
+ * Save (replace) the draft orders for one of the caller's powers. `phaseId` is
+ * the phase the orders were written for; the route always sends it.
+ */
+export async function saveDraft(db: Db, code: string, creds: Credentials, power: Power, rawOrders: unknown, phaseId?: number): Promise<void> {
   await db.transaction(async (tx) => {
     const game = await loadStartedGame(tx, code)
     if (await expireIfDue(tx, game)) fail(409, TIMES_UP)
     const me = await identify(tx, game, creds)
     const phase = await lockCurrentPhase(tx, game)
+    assertPhase(phase, phaseId)
     const state = phase.state as GameState
     assertCanOrder(game, phase, state, me, power)
+    const orders = parseOrders(rawOrders)
     validateOrders(state, power, orders)
     const [existing] = await tx.select().from(orderSets).where(and(eq(orderSets.phaseId, phase.id), eq(orderSets.power, power)))
     if (existing?.status === "submitted") fail(409, "These orders are locked in and can't be changed.")
@@ -850,13 +929,21 @@ export async function saveDraft(db: Db, code: string, creds: Credentials, power:
  * Lock in the caller's orders for all of their powers this phase (one
  * confirmation covers every power a player controls). Adjudicates if this was
  * the last power still to submit.
+ *
+ * `phaseId` is the phase the player reviewed; the route always sends it. A
+ * submit for a phase that is no longer open changes nothing: it is either a
+ * retry of the submit that adjudicated it (same `requestId`: answered as done)
+ * or stale (refused).
  */
-export async function submitOrders(db: Db, code: string, creds: Credentials, requestId: string): Promise<{ adjudicated: boolean }> {
+export async function submitOrders(db: Db, code: string, creds: Credentials, requestId: string, phaseId?: number): Promise<{ adjudicated: boolean }> {
   return db.transaction(async (tx) => {
     const game = await loadStartedGame(tx, code)
-    if (await expireIfDue(tx, game)) fail(409, TIMES_UP)
+    const expired = await expireIfDue(tx, game)
     const me = await identify(tx, game, creds)
+    if (phaseId !== undefined && phaseId !== game.currentPhaseId && (await submittedWith(tx, game, me, phaseId, requestId))) return { adjudicated: true }
+    if (expired) fail(409, TIMES_UP)
     const phase = await lockCurrentPhase(tx, game)
+    assertPhase(phase, phaseId)
     const state = phase.state as GameState
     if (game.status !== "active") fail(409, "The game is over.")
     if (phase.status !== "open") fail(409, "This phase has already been adjudicated.")
@@ -887,6 +974,73 @@ export async function submitOrders(db: Db, code: string, creds: Credentials, req
     if (!allIn) return { adjudicated: false }
     await adjudicate(tx, game, phase, "all_submitted")
     return { adjudicated: true }
+  })
+}
+
+/** True when the caller's orders for that earlier phase of this game were locked in by this very request. */
+async function submittedWith(tx: Tx, game: GameRow, me: Identity, phaseId: number, requestId: string): Promise<boolean> {
+  if (!requestId || !Number.isInteger(phaseId) || !me.participant || me.participant.seat == null) return false
+  const [row] = await tx.select().from(phases).where(and(eq(phases.id, phaseId), eq(phases.gameId, game.id)))
+  if (!row) return false
+  const mine = seatPowers(row.state as GameState)[me.participant.seat] ?? []
+  const sets = await tx.select().from(orderSets).where(and(eq(orderSets.phaseId, phaseId), eq(orderSets.submitRequestId, requestId)))
+  return sets.some((s) => mine.includes(s.power as Power))
+}
+
+const BAD_ORDER = "That order isn't valid."
+const COASTS: readonly string[] = ["nc", "sc", "ec"]
+
+function parseProvince(raw: unknown): ProvinceId {
+  if (typeof raw !== "string" || raw.length > 8) fail(400, BAD_ORDER)
+  return raw as ProvinceId
+}
+
+function parseLocation(raw: unknown): Location {
+  if (!raw || typeof raw !== "object") fail(400, BAD_ORDER)
+  const { province, coast } = raw as { province?: unknown; coast?: unknown }
+  if (coast !== undefined && !COASTS.includes(coast as string)) fail(400, BAD_ORDER)
+  return coast === undefined ? { province: parseProvince(province) } : { province: parseProvince(province), coast: coast as Coast }
+}
+
+/**
+ * Orders as the engine's own types: only the fields each kind has, each of the
+ * right type. Anything else a client sent is dropped, so nothing unchecked is
+ * stored or shown to the other players. Whether an order is legal is decided
+ * after this, by `validateOrders`.
+ */
+function parseOrders(raw: unknown): AnyOrder[] {
+  if (!Array.isArray(raw)) fail(400, "Orders must be a list.")
+  const list = raw as unknown[]
+  if (list.length > 40) fail(400, "Too many orders.")
+  return list.map((item): AnyOrder => {
+    if (!item || typeof item !== "object") fail(400, BAD_ORDER)
+    const o = item as Record<string, unknown>
+    switch (o.kind) {
+      case "hold":
+      case "disband":
+      case "remove":
+        return { kind: o.kind, unit: parseProvince(o.unit) }
+      case "move":
+        return { kind: "move", unit: parseProvince(o.unit), to: parseLocation(o.to), ...(o.viaConvoy === true ? { viaConvoy: true } : {}) }
+      case "retreat":
+        return { kind: "retreat", unit: parseProvince(o.unit), to: parseLocation(o.to) }
+      case "support-hold":
+        return { kind: "support-hold", unit: parseProvince(o.unit), target: parseProvince(o.target) }
+      case "support-move": {
+        if (o.toCoast !== undefined && !COASTS.includes(o.toCoast as string)) fail(400, BAD_ORDER)
+        const order = { kind: "support-move" as const, unit: parseProvince(o.unit), from: parseProvince(o.from), to: parseProvince(o.to) }
+        return o.toCoast === undefined ? order : { ...order, toCoast: o.toCoast as Coast }
+      }
+      case "convoy":
+        return { kind: "convoy", unit: parseProvince(o.unit), from: parseProvince(o.from), to: parseProvince(o.to) }
+      case "build":
+        if (o.unitType !== "A" && o.unitType !== "F") fail(400, BAD_ORDER)
+        return { kind: "build", unitType: o.unitType as UnitType, at: parseLocation(o.at) }
+      case "waive":
+        return { kind: "waive" }
+      default:
+        return fail(400, BAD_ORDER)
+    }
   })
 }
 
@@ -1069,8 +1223,16 @@ export async function tickChecklist(db: Db, code: string, creds: Credentials, ph
     const me = await identify(tx, game, creds)
     if (!me.participant && !me.creator) fail(403, "Join the game first.")
     if (!game.physicalBoard) fail(409, "Board features are off for this game.")
+    if (!Number.isInteger(phaseId)) fail(404, "No checklist for that phase.")
     const [row] = await tx.select().from(phases).where(and(eq(phases.id, phaseId), eq(phases.gameId, game.id))).for("update")
     if (!row || row.status !== "adjudicated") fail(404, "No checklist for that phase.")
+    if (!("synced" in change)) {
+      // The latest turn's checklist covers every phase in it and hangs off the last one (see `gameView`).
+      const turn = await latestTurn(tx, game)
+      const rows = turn.length && turn[turn.length - 1].id === row.id ? turn : [row]
+      const steps = rows.flatMap((r) => checklist(r.record as PhaseRecord)).length
+      if (!Number.isInteger(change.index) || change.index < 0 || change.index >= steps) fail(400, "No such step on that checklist.")
+    }
     if ("synced" in change) {
       // The board now matches this phase, so it matches every phase before it too.
       const rows = await tx.select().from(phases).where(and(eq(phases.gameId, game.id), eq(phases.status, "adjudicated")))

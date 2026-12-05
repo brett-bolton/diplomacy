@@ -36,8 +36,10 @@ export const api = {
   join: (code: string, token: string, name?: string) =>
     call<{ joined: true; name: string } | { joined: false; gameName: string }>("POST", `${g(code)}/join`, { token, name }),
   lobby: (code: string, change: LobbyAction) => call("POST", `${g(code)}/lobby`, change),
-  saveDraft: (code: string, power: Power, orders: AnyOrder[]) => call("PUT", `${g(code)}/orders`, { power, orders }),
-  submit: (code: string, requestId: string) => call<{ adjudicated: boolean }>("POST", `${g(code)}/submit`, { requestId }),
+  /** `phaseId`: the phase these orders were written for. The server refuses them once that phase is over. */
+  saveDraft: (code: string, phaseId: number, power: Power, orders: AnyOrder[]) => call("PUT", `${g(code)}/orders`, { phaseId, power, orders }),
+  /** `requestId` stays the same when a submit is retried, so a retry is answered, not applied twice. */
+  submit: (code: string, phaseId: number, requestId: string) => call<{ adjudicated: boolean }>("POST", `${g(code)}/submit`, { phaseId, requestId }),
   setTimer: (code: string, minutes: number) => call("POST", `${g(code)}/timer`, { action: "set", minutes }),
   extendTimer: (code: string) => call("POST", `${g(code)}/timer`, { action: "extend" }),
   joinLink: (code: string, participantId: string, reset: boolean) =>

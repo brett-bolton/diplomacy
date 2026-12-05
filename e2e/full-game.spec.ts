@@ -13,7 +13,7 @@ const PLAYERS = ["Ava", "Bram", "Cora", "Dax", "Elio", "Fern", "Gale"] // AUS, E
 
 type View = {
   game: { status: string; result: GameState["result"] | null }
-  phase: { seq: number; label: string }
+  phase: { id: number; seq: number; label: string }
   state: GameState
   powers: { power: Power; supplyCenters: number }[]
 }
@@ -67,9 +67,9 @@ test("plays a whole game from Spring 1901 to victory", async ({ browser }, info)
     await Promise.all(
       [...orders].map(async ([power, list]) => {
         const phone = phoneFor[power]
-        const saved = await phone.request.put(`/api/games/${code}/orders`, { data: { power, orders: list } })
+        const saved = await phone.request.put(`/api/games/${code}/orders`, { data: { phaseId: view.phase.id, power, orders: list } })
         expect(saved.ok(), `${view.phase.label} ${power}: ${await saved.text()}`).toBe(true)
-        const locked = await phone.request.post(`/api/games/${code}/submit`, { data: { requestId: `${view.phase.seq}-${power}` } })
+        const locked = await phone.request.post(`/api/games/${code}/submit`, { data: { phaseId: view.phase.id, requestId: `${view.phase.seq}-${power}` } })
         expect(locked.ok(), `${view.phase.label} ${power}: ${await locked.text()}`).toBe(true)
       }),
     )
@@ -91,7 +91,7 @@ test("plays a whole game from Spring 1901 to victory", async ({ browser }, info)
   console.log(`${code}: ${played.length} phases, ${played[0]} → ${played.at(-1)}; ${winnerName} wins`)
 
   // Nobody can order any more.
-  const late = await phoneFor.GER.request.post(`/api/games/${code}/submit`, { data: { requestId: "late" } })
+  const late = await phoneFor.GER.request.post(`/api/games/${code}/submit`, { data: { phaseId: view.phase.id, requestId: "late" } })
   expect(late.status()).toBe(409)
 
   // Every phone shows the result.

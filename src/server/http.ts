@@ -28,13 +28,42 @@ export async function setIdentityCookie(name: string, value: string) {
   })
 }
 
+/** The request body as a JSON object (never null, an array or a bare value). */
 export async function readJson<T>(req: Request): Promise<T> {
   const text = await req.text()
   if (text.length > 64_000) throw new GameError(413, "Request too large.")
+  let data: unknown
   try {
-    return (text ? JSON.parse(text) : {}) as T
+    data = text ? JSON.parse(text) : {}
   } catch {
     throw new GameError(400, "Invalid JSON.")
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new GameError(400, "Invalid request.")
+  return data as T
+}
+
+/** A whole number from a request body, or a 400. */
+export function intField(value: unknown, message: string): number {
+  if (typeof value !== "number" || !Number.isInteger(value)) throw new GameError(400, message)
+  return value
+}
+
+/**
+ * True unless a browser says the request came from another site. Identity is a
+ * cookie, so a page on another site must not be able to act with it; this
+ * backs up the cookies' SameSite=Lax. Browsers send Sec-Fetch-Site (and Origin
+ * on anything but a plain GET); a client that sends neither isn't a browser
+ * and carries no one's cookies.
+ */
+export function isSameOrigin(req: Request): boolean {
+  const site = req.headers.get("sec-fetch-site")
+  if (site) return site === "same-origin" || site === "none"
+  const origin = req.headers.get("origin")
+  if (!origin) return true
+  try {
+    return new URL(origin).host === new URL(req.url).host
+  } catch {
+    return false
   }
 }
 
@@ -43,8 +72,14 @@ export async function handle<T>(fn: () => Promise<T>): Promise<NextResponse> {
     const data = await fn()
     return NextResponse.json(data ?? { ok: true }, { headers: { "Cache-Control": "no-store" } })
   } catch (e) {
-    if (e instanceof GameError) return NextResponse.json({ error: e.message }, { status: e.status })
+    if (e instanceof GameError) return NextResponse.json({ error: e.message }, { status: e.status, headers: { "Cache-Control": "no-store" } })
     console.error(e)
-    return NextResponse.json({ error: "Something went wrong. Try again." }, { status: 500 })
+    return NextResponse.json({ error: "Something went wrong. Try again." }, { status: 500, headers: { "Cache-Control": "no-store" } })
   }
+}
+
+/** `handle` for a request that changes something: refused when it comes from another site. */
+export async function change<T>(req: Request, fn: () => Promise<T>): Promise<NextResponse> {
+  if (!isSameOrigin(req)) return NextResponse.json({ error: "This request came from another site, so it was refused." }, { status: 403, headers: { "Cache-Control": "no-store" } })
+  return handle(fn)
 }

@@ -1,10 +1,10 @@
 import { connection } from "next/server"
 import { getDb } from "@/server/db"
 import { createGame, listGames, type CreateGameInput } from "@/server/games"
-import { creatorCookie, deviceCookie, handle, readJson, setIdentityCookie } from "@/server/http"
+import { change, creatorCookie, deviceCookie, handle, readJson, setIdentityCookie } from "@/server/http"
 
 export async function POST(req: Request) {
-  return handle(async () => {
+  return change(req, async () => {
     const input = await readJson<CreateGameInput>(req)
     const { code, creatorToken, deviceToken } = await createGame(getDb(), input)
     await setIdentityCookie(creatorCookie(code), creatorToken)

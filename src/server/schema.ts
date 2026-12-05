@@ -10,6 +10,11 @@ export interface LobbySettings {
   countMode: "fixed" | "joined"
 }
 
+// Row-level security is on for every table, with no policies. The app connects
+// as the tables' owner, which RLS doesn't apply to, so nothing changes for it.
+// Any other role (Neon's Data API signs requests in as `authenticated` or
+// `anonymous`) sees no rows and can write none.
+
 export const games = pgTable(
   "games",
   {
@@ -42,7 +47,7 @@ export const games = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("games_code_idx").on(t.code)],
-)
+).enableRLS()
 
 export const participants = pgTable("participants", {
   id: text("id").primaryKey(),
@@ -60,7 +65,7 @@ export const participants = pgTable("participants", {
   /** Hash of the device cookie bound to this participant. */
   deviceTokenHash: text("device_token_hash"),
   boundAt: timestamp("bound_at", { withTimezone: true }),
-})
+}).enableRLS()
 
 export const phases = pgTable("phases", {
   id: serial("id").primaryKey(),
@@ -85,7 +90,7 @@ export const phases = pgTable("phases", {
   /** Indexes of ticked checklist steps. */
   checklistTicks: jsonb("checklist_ticks").$type<number[]>().notNull().default([]),
   boardSyncedAt: timestamp("board_synced_at", { withTimezone: true }),
-})
+}).enableRLS()
 
 export const orderSets = pgTable(
   "order_sets",
@@ -101,4 +106,4 @@ export const orderSets = pgTable(
     submitRequestId: text("submit_request_id"),
   },
   (t) => [primaryKey({ columns: [t.phaseId, t.power] })],
-)
+).enableRLS()

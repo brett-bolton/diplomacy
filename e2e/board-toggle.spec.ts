@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { openPhase } from "./api"
 
 // Board features on/off: the choice on /new, the last-turn summary that replaces
 // the checklist in app-only games, and the game master switching it back on.
@@ -48,9 +49,9 @@ async function englandMovesAppOnly(page: Page): Promise<string> {
   const { url } = await (await page.request.post(`/api/games/${code}/participants/${england.id}/link`, { data: {} })).json()
   await page.goto(url)
   await expect(page).toHaveURL(new RegExp(`/g/${code}$`))
-  const draft = await page.request.put(`/api/games/${code}/orders`, { data: { power: "ENG", orders: [{ kind: "move", unit: "nth", to: { province: "hel" } }] } })
+  const draft = await page.request.put(`/api/games/${code}/orders`, { data: { phaseId: await openPhase(page.request, code), power: "ENG", orders: [{ kind: "move", unit: "nth", to: { province: "hel" } }] } })
   expect(draft.ok()).toBe(true)
-  expect((await page.request.post(`/api/games/${code}/submit`, { data: { requestId: "spring" } })).ok()).toBe(true)
+  expect((await page.request.post(`/api/games/${code}/submit`, { data: { phaseId: await openPhase(page.request, code), requestId: "spring" } })).ok()).toBe(true)
   await page.reload()
   await expect(page.getByText("Fall 1901 · Orders").first()).toBeVisible()
   return code
