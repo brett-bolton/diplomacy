@@ -9,7 +9,18 @@ import { api } from "./api"
 import { BOARD_OFF_HINT, BOARD_ON_HINT } from "./BoardSetting"
 import { Button, Card, ErrorText } from "./kit"
 
-export const inputCls = "min-h-11 w-full rounded-xl border border-line bg-surface px-3"
+export const inputCls = "min-h-11 w-full rounded-xl border border-line bg-surface px-3 aria-[invalid=true]:border-danger"
+
+/** After a failed Create: put the cursor in the first field that still needs filling in (it scrolls into view). */
+export function focusFirstInvalid() {
+  // After React has drawn the marks. (A timeout, not an animation frame: those don't run in a background tab.)
+  setTimeout(() => document.querySelector<HTMLElement>('input[aria-invalid="true"]')?.focus(), 0)
+}
+
+/** The note under a field that still needs filling in. */
+export function FieldError({ children }: { children: ReactNode }) {
+  return <span className="mt-1 block text-sm text-danger">{children}</span>
+}
 
 /** What every game asks for, whichever way players get in. */
 export interface CommonFields {
@@ -92,16 +103,26 @@ export function BoardChoice({ value, onChange }: { value: boolean; onChange: (b:
   )
 }
 
-/** Create the game and go to `next(code)`; `check` returns an error message to stop. */
-export function CreateButton({ input, check, next }: { input: () => CreateGameInput; check: () => string | null; next: (code: string) => string }) {
+/**
+ * Create the game and go to `next(code)`. `check` returns what's still missing,
+ * or null. After a first try it is shown live, so it goes away (or moves on to
+ * the next thing) as the form is filled in; `onProblem` lets the form point at
+ * the field.
+ */
+export function CreateButton({ input, check, next, onProblem }: { input: () => CreateGameInput; check: () => string | null; next: (code: string) => string; onProblem?: () => void }) {
   const router = useRouter()
   const [error, setError] = useState<string | null>(null)
+  const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
+  const missing = tried ? check() : null
 
   async function create() {
     setError(null)
-    const problem = check()
-    if (problem) return setError(problem)
+    if (check()) {
+      setTried(true)
+      onProblem?.()
+      return
+    }
     setBusy(true)
     try {
       const { code } = await api.create(input())
@@ -114,7 +135,7 @@ export function CreateButton({ input, check, next }: { input: () => CreateGameIn
 
   return (
     <>
-      <ErrorText>{error}</ErrorText>
+      <ErrorText>{missing ?? error}</ErrorText>
       <Button variant="primary" className="w-full" disabled={busy} onClick={create}>
         {busy ? "Creating…" : "Create game"}
       </Button>

@@ -32,6 +32,10 @@ export const games = pgTable(
     /** Left out of the games list on the home page. Anyone with the game code can still open it to watch. */
     isPrivate: boolean("private").notNull().default(false),
     creatorTokenHash: text("creator_token_hash").notNull(),
+    /** Hashes of the creator tokens of other devices that opened a manage link (newest last). */
+    creatorTokenHashes: jsonb("creator_token_hashes").$type<string[]>().notNull().default([]),
+    /** Hash of the one-time manage link that is out, if any (null once opened). */
+    creatorLinkHash: text("creator_link_hash"),
     currentPhaseId: integer("current_phase_id"),
     /** { kind: "victory", seat, powers } | { kind: "draw" } */
     result: jsonb("result"),

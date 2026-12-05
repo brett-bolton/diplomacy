@@ -7,7 +7,7 @@ import { useState, type ReactNode } from "react"
 import type { LobbySettings } from "@/server/schema"
 import { Card } from "./kit"
 import { FormWithSummary, Unset } from "./layout"
-import { BoardChoice, CountPicker, CreateButton, Segmented, countHint, inputCls, type CommonFields } from "./NewGameParts"
+import { BoardChoice, CountPicker, CreateButton, FieldError, Segmented, countHint, focusFirstInvalid, inputCls, type CommonFields } from "./NewGameParts"
 
 export const ASSIGNMENT_HINTS: Record<LobbySettings["assignment"], string> = {
   pick: "Each player claims an open power on their phone. You can still move people around before you start.",
@@ -22,6 +22,9 @@ export function NewGameLobby({ common, head }: { common: CommonFields; head: Rea
   const [role, setRole] = useState<"player" | "gm" | "observer">("player")
   const [yourName, setYourName] = useState("")
   const [physicalBoard, setPhysicalBoard] = useState(false)
+  /** Set by a Create that was stopped: the empty name field is marked from then on. */
+  const [marking, setMarking] = useState(false)
+  const nameMissing = role !== "observer" && !yourName.trim()
 
   function input() {
     return {
@@ -51,7 +54,17 @@ export function NewGameLobby({ common, head }: { common: CommonFields; head: Rea
   return (
     <FormWithSummary
       summary={summary}
-      action={<CreateButton input={input} check={() => (role !== "observer" && !yourName.trim() ? "Enter your name." : null)} next={(code) => `/g/${code}`} />}
+      action={
+        <CreateButton
+          input={input}
+          check={() => (nameMissing ? "Enter your name." : null)}
+          next={(code) => `/g/${code}`}
+          onProblem={() => {
+            setMarking(true)
+            focusFirstInvalid()
+          }}
+        />
+      }
     >
       {head}
       <Card className="space-y-3 p-4">
@@ -67,7 +80,18 @@ export function NewGameLobby({ common, head }: { common: CommonFields; head: Rea
           onChange={setRole}
         />
         {role !== "observer" ? (
-          <input className={inputCls} value={yourName} onChange={(e) => setYourName(e.target.value)} placeholder="Your name" maxLength={40} aria-label="Your name" />
+          <>
+            <input
+              className={inputCls}
+              value={yourName}
+              onChange={(e) => setYourName(e.target.value)}
+              placeholder="Your name"
+              maxLength={40}
+              aria-label="Your name"
+              aria-invalid={marking && nameMissing ? true : undefined}
+            />
+            {marking && nameMissing ? <FieldError>Enter your name</FieldError> : null}
+          </>
         ) : null}
         <p className="text-xs text-text-3">
           {role === "player"

@@ -59,37 +59,67 @@ export function OrdersPanel({ view, code, onChanged, top }: { view: GameView; co
     [code, phaseId, onChanged],
   )
 
+  // With nothing to write, the Orders tab is still the player's map: the board as it stands, to look at while waiting.
+  const board = (drawn: DrawnOrder[] = []) => (
+    <Plate>
+      <Board units={state.units} owners={state.owners} dislodged={state.dislodged.map((d) => d.unit)} orders={drawn} />
+    </Plate>
+  )
   if (view.game.status !== "active") {
     return (
-      <Narrow top={top}>
-        <Card className="p-5 text-text-2">The game is over.</Card>
-      </Narrow>
+      <MapLayout
+        top={
+          <>
+            {top}
+            <Card className="p-5 text-text-2">The game is over.</Card>
+          </>
+        }
+        map={board()}
+      />
     )
   }
   if (required.length === 0) {
     return (
-      <Narrow top={top}>
-        <Card className="p-5">
-          <p className="font-medium">No orders needed this phase</p>
-          <p className="mt-1 text-sm text-text-2">You have nothing to decide right now. Waiting on the other players.</p>
-          <Waiting view={view} />
-        </Card>
-      </Narrow>
+      <MapLayout
+        top={
+          <>
+            {top}
+            <Card className="p-5">
+              <p className="font-medium">No orders needed this phase</p>
+              <p className="mt-1 text-sm text-text-2">You have nothing to decide right now. Waiting on the other players.</p>
+              <Waiting view={view} />
+            </Card>
+          </>
+        }
+        map={board()}
+      />
     )
   }
 
   if (allSubmitted) {
+    // The player's own sealed moves and retreats, drawn on their map (builds and disbands are in the list).
+    const orderedUnits = state.phase === "retreat" ? state.dislodged.map((d) => d.unit) : state.units
+    // Once locked, the server's copy is what counts (the orders may have been sent from another tab).
+    const locked: Drafts = { ...drafts, ...Object.fromEntries(view.myOrders.map((o) => [o.power, o.orders])) }
+    const sealed = state.phase === "adjustment" ? [] : required.flatMap((p) => (locked[p] ?? []).filter((o) => state.phase === "movement" || o.kind === "retreat").map((o) => toDrawn(o, p, orderedUnits)))
     return (
-      <Narrow top={top}>
-        <Card className="p-5">
-          <p className="flex items-center gap-2 font-display text-xl font-semibold text-success">
-            <SealIcon /> Orders locked in
-          </p>
-          <p className="mt-1 text-sm italic text-text-2">Sealed. Nobody sees anyone&apos;s orders until every player has submitted.</p>
-          <Waiting view={view} />
-        </Card>
-        <OrderList view={view} drafts={drafts} powers={required} />
-      </Narrow>
+      <MapLayout
+        top={
+          <>
+            {top}
+            <Card className="p-5">
+              <p className="flex items-center gap-2 font-display text-xl font-semibold text-success">
+                <SealIcon /> Orders locked in
+              </p>
+              <p className="mt-1 text-sm italic text-text-2">Sealed. Nobody sees anyone&apos;s orders until every player has submitted.</p>
+              <Waiting view={view} />
+            </Card>
+          </>
+        }
+        map={board(sealed)}
+      >
+        <OrderList view={view} drafts={locked} powers={required} />
+      </MapLayout>
     )
   }
 
@@ -173,7 +203,15 @@ export function OrdersPanel({ view, code, onChanged, top }: { view: GameView; co
         <p className="text-sm italic text-text-2" aria-live="polite">
           {saving === "saving" ? "Saving draft…" : saving === "saved" ? "Draft saved" : saving === "error" ? "" : "Drafts save as you go"}
         </p>
-        <Button variant="primary" className="min-h-[50px]" onClick={() => setStep("review")}>
+        <Button
+          variant="primary"
+          className="min-h-[50px]"
+          onClick={() => {
+            setStep("review")
+            // The review replaces a long list the player has scrolled down: start it from its first order.
+            window.scrollTo({ top: 0 })
+          }}
+        >
           Review orders
         </Button>
       </div>
@@ -471,7 +509,7 @@ export function UnitSheet({
     return u ? `${u.type === "A" ? "Army" : "Fleet"} in ${placeName(u.location)} (${powerName(u.power)})` : placeName(p)
   }
   const back = (
-    <button className="mb-2 min-h-9 text-[15px] text-accent" onClick={() => setStep({ kind: "action" })}>
+    <button className="mb-1 min-h-11 pr-3 text-[15px] text-accent" onClick={() => setStep({ kind: "action" })}>
       ‹ Back
     </button>
   )
@@ -552,7 +590,7 @@ export function UnitSheet({
     const tos = opt.supportMoves.filter((s) => s.from === from).map((s) => s.to)
     return (
       <div>
-        <button className="mb-2 min-h-9 text-[15px] text-accent" onClick={() => setStep({ kind: "support-unit" })}>
+        <button className="mb-1 min-h-11 pr-3 text-[15px] text-accent" onClick={() => setStep({ kind: "support-unit" })}>
           ‹ Back
         </button>
         <p className="mb-2 text-sm italic text-text-2">Support the {label(from)} to do what?</p>
@@ -592,7 +630,7 @@ export function UnitSheet({
   const from = step.from
   return (
     <div>
-      <button className="mb-2 min-h-9 text-[15px] text-accent" onClick={() => setStep({ kind: "convoy-army" })}>
+      <button className="mb-1 min-h-11 pr-3 text-[15px] text-accent" onClick={() => setStep({ kind: "convoy-army" })}>
         ‹ Back
       </button>
       <p className="mb-2 text-sm italic text-text-2">Convoy the {label(from)} to where?</p>

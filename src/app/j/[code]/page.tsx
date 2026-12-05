@@ -5,11 +5,15 @@ import { Suspense, useEffect, useRef, useState } from "react"
 import { api, ApiError } from "@/ui/api"
 import { Button, Card, ErrorText } from "@/ui/kit"
 
+/** A manage link's fragment is this, then its token (see the manage route). */
+const MANAGE_PREFIX = "manage."
+
 /**
  * Join-link landing page. The token is in the URL fragment (never sent to the
  * server in the page request, so link previewers can't use it up). A one-time
  * player link swaps it for a device cookie and opens the game. The lobby's
- * invite link asks for a name first.
+ * invite link asks for a name first. A manage link gives this device the
+ * game's setup instead of a seat.
  */
 function JoinPage() {
   const { code } = useParams<{ code: string }>()
@@ -21,6 +25,8 @@ function JoinPage() {
   const [busy, setBusy] = useState(false)
   /** The link itself is no good (used, replaced, wrong): trying again won't help. */
   const [dead, setDead] = useState(false)
+  /** A manage link: it gives this device the game's setup, not a seat. */
+  const [managing, setManaging] = useState(false)
   const started = useRef(false)
 
   async function join(withName?: string) {
@@ -33,6 +39,13 @@ function JoinPage() {
     setBusy(true)
     setError(null)
     try {
+      if (token.startsWith(MANAGE_PREFIX)) {
+        setManaging(true)
+        await api.openManageLink(code, token.slice(MANAGE_PREFIX.length))
+        history.replaceState(null, "", window.location.pathname)
+        router.replace(`/g/${code}/admin`)
+        return
+      }
       const r = await api.join(code, token, withName)
       if (!r.joined) {
         setGameName(r.gameName)
@@ -95,7 +108,9 @@ function JoinPage() {
   return (
     <main className="safe-top mx-auto w-full max-w-md flex-1 px-4 py-16">
       <Card className="space-y-3 p-6">
-        <h1 className="font-display text-[26px] font-semibold leading-tight">{error ? "Can't join with this link" : `Joining game ${code}…`}</h1>
+        <h1 className="font-display text-[26px] font-semibold leading-tight">
+          {error ? (managing ? "This link can't be used" : "Can't join with this link") : managing ? `Opening the setup for game ${code}…` : `Joining game ${code}…`}
+        </h1>
         {error ? (
           <>
             <ErrorText>{error}</ErrorText>
@@ -106,7 +121,7 @@ function JoinPage() {
             ) : null}
           </>
         ) : (
-          <p className="text-text-2">Linking this phone to your seat.</p>
+          <p className="text-text-2">{managing ? "Giving this device the game's setup." : "Linking this phone to your seat."}</p>
         )}
       </Card>
     </main>

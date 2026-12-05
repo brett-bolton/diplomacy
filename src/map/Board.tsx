@@ -3,7 +3,7 @@
 // The game board: an SVG map with units, supply centers, order arrows,
 // highlights, tap targets, and pinch-zoom / pan for phones.
 
-import { useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react"
+import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react"
 import { PROVINCES } from "../engine/map/standard"
 import type { Power, ProvinceId, Unit } from "../engine/types"
 import { locKey } from "../engine/types"
@@ -33,10 +33,17 @@ export interface BoardProps {
   showCounts?: boolean
   /** Fit the whole map inside the parent's box, for the table view (a TV): no zoom or pan. */
   fill?: boolean
-  /** Territory labels: shorthand ("Bur", default) or full name with the shorthand under it. */
-  labels?: "short" | "full"
+  /**
+   * Territory labels: shorthand ("Bur", default), or the full name with the
+   * shorthand under it. "auto" shows full names once the map is drawn large
+   * enough to read them (a wide screen, or a phone zoomed in), shorthand until then.
+   */
+  labels?: "short" | "full" | "auto"
   className?: string
 }
+
+/** "auto" labels: full names from this many screen pixels per map unit (a typical name is then about 6.5px tall). */
+const FULL_NAMES_FROM = 0.8
 
 type Box = { x: number; y: number; w: number; h: number }
 const FULL: Box = { x: 0, y: 0, w: VIEWBOX.width, h: VIEWBOX.height }
@@ -72,6 +79,16 @@ export function Board({ units, owners, dislodged = [], orders = [], highlight, o
   const svgRef = useRef<SVGSVGElement>(null)
   const pointers = useRef(new Map<number, { x: number; y: number }>())
   const gesture = useRef<{ box: Box; moved: number; startDist?: number; startMid?: { x: number; y: number } } | null>(null)
+
+  // How wide the map is drawn, for "auto" labels. The observer reports once straight away, before the first paint.
+  const [drawnWidth, setDrawnWidth] = useState<number | null>(null)
+  useEffect(() => {
+    const el = svgRef.current
+    if (labels !== "auto" || !el || typeof ResizeObserver === "undefined") return
+    const ro = new ResizeObserver(([entry]) => setDrawnWidth(entry.contentRect.width))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [labels])
 
   const selectable = useMemo(() => new Set((highlight?.selectable ?? []).map(prov)), [highlight?.selectable])
   const targets = useMemo(() => new Set((highlight?.targets ?? []).map(prov)), [highlight?.targets])
@@ -152,7 +169,7 @@ export function Board({ units, owners, dislodged = [], orders = [], highlight, o
   const impassable = DECOR_PATHS.filter((d) => d.kind === "impassable")
   const inlets = DECOR_PATHS.filter((d) => d.kind === "water")
   // Full names (the table view): one block per territory, clear of every piece.
-  const full = labels === "full"
+  const full = labels === "full" || (labels === "auto" && drawnWidth !== null && drawnWidth / box.w >= FULL_NAMES_FROM)
   // Pattern ids must be unique when several boards share a page.
   const uid = useId().replace(/:/g, "")
   const hatch = `sea-hatch-${uid}`
@@ -351,15 +368,16 @@ export function Board({ units, owners, dislodged = [], orders = [], highlight, o
         </g>
       </svg>
 
-      <div className={`absolute right-2 top-2 flex flex-col gap-1 ${fill ? "hidden" : ""}`}>
-        <button className="h-9 w-9 rounded-sm border border-text/60 bg-surface/90 font-display text-lg leading-none" onClick={() => zoom(1 / 1.5)} aria-label="Zoom in">
+      {/* 36px buttons, each with a 44px area to hit (the ::before reaches 4px past every edge). */}
+      <div className={`absolute right-2 top-2 flex flex-col gap-2 ${fill ? "hidden" : ""}`}>
+        <button className={`${ZOOM_BTN} font-display text-lg`} onClick={() => zoom(1 / 1.5)} aria-label="Zoom in">
           +
         </button>
-        <button className="h-9 w-9 rounded-sm border border-text/60 bg-surface/90 font-display text-lg leading-none" onClick={() => zoom(1.5)} aria-label="Zoom out">
+        <button className={`${ZOOM_BTN} font-display text-lg`} onClick={() => zoom(1.5)} aria-label="Zoom out">
           −
         </button>
         {box.w < FULL.w ? (
-          <button className="h-9 w-9 rounded-sm border border-text/60 bg-surface/90 text-[12px] italic leading-none" onClick={() => setBox(FULL)} aria-label="Show whole map">
+          <button className={`${ZOOM_BTN} text-[12px] italic`} onClick={() => setBox(FULL)} aria-label="Show whole map">
             All
           </button>
         ) : null}
@@ -369,11 +387,16 @@ export function Board({ units, owners, dislodged = [], orders = [], highlight, o
   )
 }
 
+const ZOOM_BTN = "relative h-9 w-9 rounded-sm border border-text/60 bg-surface/90 leading-none before:absolute before:-inset-1 before:content-['']"
+
 const COUNT_ORDER: Power[] = ["AUS", "ENG", "FRA", "GER", "ITA", "RUS", "TUR"]
 const NAMES: Record<Power, string> = { AUS: "Austria", ENG: "England", FRA: "France", GER: "Germany", ITA: "Italy", RUS: "Russia", TUR: "Turkey" }
 
 /**
- * Supply centers per power: just the color and the number, in a fixed order.
+ * Supply centers per power, in a fixed order: a chip in the power's color with
+ * its initial (every power starts with a different letter), then the number.
+ * The initial means the color isn't the only cue, and it keeps Germany's black
+ * chip readable on the night map and Russia's white one by day.
  * `large` sizes it for a TV, where it stands on its own as a ledger.
  */
 export function CenterCounts({ owners, large = false }: { owners: Record<ProvinceId, Power>; large?: boolean }) {
@@ -392,9 +415,11 @@ export function CenterCounts({ owners, large = false }: { owners: Record<Provinc
         return (
           <li key={p} className={`flex items-center ${large ? "gap-[0.5vw]" : "gap-1"} ${n === 0 ? "opacity-40" : ""}`} aria-hidden>
             <span
-              className={`shrink-0 rounded-full border-[1.5px] ring-1 ring-line-strong ${large ? "h-[clamp(0.9rem,1.2vw,1.6rem)] w-[clamp(0.9rem,1.2vw,1.6rem)]" : "h-3.5 w-3.5"}`}
-              style={{ background: c.fill, borderColor: c.stroke }}
-            />
+              className={`flex shrink-0 items-center justify-center rounded-[3px] border-[1.5px] font-sans font-bold leading-none ring-1 ring-text-3 ${large ? "h-[clamp(1.1rem,1.5vw,2rem)] w-[clamp(1.1rem,1.5vw,2rem)] text-[clamp(0.7rem,0.95vw,1.25rem)]" : "h-[18px] w-[18px] text-[11px]"}`}
+              style={{ background: c.fill, borderColor: c.stroke, color: c.text }}
+            >
+              {NAMES[p][0]}
+            </span>
             <span className={`font-display tabular-nums ${large ? "text-[clamp(1.4rem,2.1vw,2.8rem)] leading-none" : "text-[15px] font-semibold"}`}>{n}</span>
           </li>
         )

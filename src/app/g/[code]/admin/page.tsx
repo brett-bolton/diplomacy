@@ -4,11 +4,12 @@ import Link from "next/link"
 import { useParams } from "next/navigation"
 import { Suspense, useState } from "react"
 import { api } from "@/ui/api"
-import { BoardSetting } from "@/ui/BoardSetting"
+import { BoardSetting, ListingSetting } from "@/ui/BoardSetting"
 import { useGame } from "@/ui/hooks"
-import { Button, Card, ErrorText, Pill, Sheet } from "@/ui/kit"
+import { Button, Card, ErrorText, HomeLink, Pill, Sheet } from "@/ui/kit"
 import { Columns } from "@/ui/layout"
 import { Lobby } from "@/ui/Lobby"
+import { ManageLink } from "@/ui/ManageLink"
 import { ShareLink } from "@/ui/ShareLink"
 import { powerName } from "@/ui/text"
 
@@ -33,10 +34,19 @@ function AdminPage() {
   }
 
   if (!view) return <main className="mx-auto max-w-md px-4 py-16 text-text-2">{error ? error.message : "Loading…"}</main>
-  if (!view.me.creator) {
+  if (!view.me.manager) {
     return (
-      <main className="mx-auto max-w-md px-4 py-16">
-        <Card className="p-5 text-text-2">Only the person who created this game can see this page.</Card>
+      <main className="safe-top mx-auto max-w-md space-y-3 px-4 py-8">
+        <HomeLink />
+        <Card className="space-y-2 p-5 text-text-2">
+          <p>Only the game&apos;s creator and its game master can see this page.</p>
+          <p className="text-sm">
+            Set this game up on another device? Open this page there and make a link under &ldquo;Manage from another device&rdquo;, or ask the game master to make one for you.
+          </p>
+          <Link href={`/g/${code}`} className="inline-flex min-h-11 items-center text-accent underline underline-offset-[3px]">
+            Open the game ›
+          </Link>
+        </Card>
       </main>
     )
   }
@@ -54,6 +64,7 @@ function AdminPage() {
   return (
     <main className="safe-top safe-bottom mx-auto w-full max-w-md flex-1 space-y-4 px-4 py-8 lg:max-w-5xl lg:px-6 lg:py-12">
       <div>
+        <HomeLink className="-mt-4" />
         <p className="text-sm text-text-2">Game code {view.game.code}</p>
         <h1 className="font-display text-[30px] font-semibold leading-tight">{view.game.name}</h1>
       </div>
@@ -78,20 +89,20 @@ function AdminPage() {
                       {p.name}
                       {p.id === view.me.participantId ? <span className="font-normal text-text-3"> · you</span> : null}
                     </p>
-                    <p className="truncate text-sm text-text-2">
+                    <p className="text-sm text-text-2">
                       {p.powers.length ? p.powers.map(powerName).join(" + ") : ""}
                       {p.isGameMaster ? (p.powers.length ? " · game master" : "Game master") : ""}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    {p.joined ? <Pill tone="success">Joined</Pill> : p.invited ? <Pill>Link sent</Pill> : null}
+                    {p.joined ? <Pill tone="success">Joined</Pill> : p.invited ? <Pill>Link made</Pill> : null}
                     {p.joined ? (
-                      <Button variant="ghost" className="min-h-9 text-sm" onClick={() => setConfirmReset({ id: p.id, name: p.name })}>
+                      <Button variant="ghost" className="px-2 text-[15px]" onClick={() => setConfirmReset({ id: p.id, name: p.name })} aria-label={`Reset ${p.name}'s phone`}>
                         Reset phone
                       </Button>
                     ) : (
-                      <Button className="min-h-9 text-sm" onClick={() => showQr(p.id, p.name, false, p.invited)} aria-label={`Invite ${p.name}`}>
-                        Invite
+                      <Button className="px-3 text-[15px]" onClick={() => showQr(p.id, p.name, false, p.invited)} aria-label={`Invite ${p.name}`}>
+                        {p.invited ? "New link" : "Invite"}
                       </Button>
                     )}
                   </div>
@@ -118,6 +129,8 @@ function AdminPage() {
             </Card>
 
             <BoardSetting view={view} code={code} onChanged={refresh} />
+            <ListingSetting isPrivate={view.game.isPrivate} code={code} onChanged={refresh} />
+            <ManageLink code={code} gameName={view.game.name} linkOut={view.game.manageLinkOut} onChanged={refresh} />
 
             {view.game.status === "active" ? (
               <Card className="space-y-2 p-4">

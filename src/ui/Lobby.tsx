@@ -9,8 +9,10 @@ import type { Power } from "@/engine/types"
 import type { LobbyAction, LobbyMember, LobbyView } from "@/server/games"
 import type { LobbySettings } from "@/server/schema"
 import { api } from "./api"
-import { Button, Card, Choice, ChoiceList, ErrorText, Pill, Sheet } from "./kit"
+import { ListingSetting } from "./BoardSetting"
+import { Button, Card, Choice, ChoiceList, ErrorText, HomeLink, Pill, Sheet } from "./kit"
 import { Columns } from "./layout"
+import { ManageLink } from "./ManageLink"
 import { ASSIGNMENT_HINTS } from "./NewGameLobby"
 import { ShareLink } from "./ShareLink"
 import { powerName } from "./text"
@@ -65,10 +67,10 @@ export function Lobby({ view, code, refresh }: { view: LobbyView; code: string; 
                 {m.name}
                 {m.id === me.participantId ? <span className="font-normal text-text-3"> · you</span> : null}
               </p>
-              <p className="truncate text-sm text-text-2">{roleLine(m)}</p>
+              <p className="text-sm text-text-2">{roleLine(m)}</p>
             </div>
-            {me.creator ? (
-              <Button variant="ghost" className="min-h-9 shrink-0 text-sm" onClick={() => setEditing(m.id)} aria-label={`Change ${m.name}`}>
+            {me.manager ? (
+              <Button variant="ghost" className="shrink-0 px-2 text-[15px]" onClick={() => setEditing(m.id)} aria-label={`Change ${m.name}`}>
                 Change
               </Button>
             ) : null}
@@ -81,6 +83,7 @@ export function Lobby({ view, code, refresh }: { view: LobbyView; code: string; 
   return (
     <div className="space-y-4">
       <div>
+        <HomeLink className="-mt-4" />
         <p className="text-sm text-text-2">Game code {view.game.code}</p>
         <h1 className="font-display text-[30px] font-semibold leading-tight">{view.game.name}</h1>
         <p className="mt-1 text-text-2">Waiting to start.</p>
@@ -90,25 +93,27 @@ export function Lobby({ view, code, refresh }: { view: LobbyView; code: string; 
         left={
           <>
             {playersCard}
-            {me.creator ? <CreatorControls view={view} busy={busy} run={run} className="order-4" /> : null}
+            {me.manager ? <CreatorControls view={view} busy={busy} run={run} className="order-4" /> : null}
             <div className="order-5 space-y-4 empty:hidden">
-              {!me.creator ? (
+              {!me.manager ? (
                 <p className="text-sm italic text-text-2">
                   {me.participantId ? "The game creator starts the game when everyone has a power." : "You're watching. To play, ask the game creator for the invite link."}
                 </p>
               ) : null}
               <ErrorText>{error}</ErrorText>
-              {me.creator ? (
-                <Link href={`/g/${view.game.code}/tv`} target="_blank" className="block text-sm text-accent underline underline-offset-[3px]">
+              {me.manager ? (
+                <Link href={`/g/${view.game.code}/tv`} target="_blank" className="flex min-h-11 items-center text-[15px] text-accent underline underline-offset-[3px]">
                   Open the table view on a TV ›
                 </Link>
               ) : null}
+              {me.manager ? <ListingSetting isPrivate={view.game.isPrivate} code={code} onChanged={refresh} /> : null}
+              {me.manager ? <ManageLink code={code} gameName={view.game.name} linkOut={view.game.manageLinkOut} onChanged={refresh} /> : null}
             </div>
           </>
         }
         right={
           <>
-            {me.creator && lobby.inviteUrl ? (
+            {me.manager && lobby.inviteUrl ? (
               <Card className="order-1 space-y-3 p-4">
                 <h2 className="font-display text-lg font-semibold">Invite players</h2>
                 {lobby.open ? (

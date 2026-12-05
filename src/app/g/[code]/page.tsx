@@ -9,7 +9,7 @@ import { HistoryView } from "@/ui/HistoryView"
 import { LastTurnCard } from "@/ui/LastTurnCard"
 import { Lobby } from "@/ui/Lobby"
 import { useGame } from "@/ui/hooks"
-import { Card, tabClass } from "@/ui/kit"
+import { Card, HomeLink, tabClass } from "@/ui/kit"
 import { OrdersPanel } from "@/ui/OrdersPanel"
 import { GameSandbox } from "@/ui/GameSandbox"
 import { PhaseHeader } from "@/ui/StatusBar"
@@ -56,7 +56,8 @@ function GamePage() {
 
   if (!view) {
     return (
-      <main className="mx-auto w-full max-w-md px-4 py-16">
+      <main className="safe-top mx-auto w-full max-w-md space-y-3 px-4 py-8">
+        {error ? <HomeLink /> : null}
         <Card className="p-5 text-text-2">{error ? error.message : "Loading game…"}</Card>
       </main>
     )
@@ -105,8 +106,8 @@ function GamePage() {
         {!view.me.participantId && !view.me.creator ? (
           <Card className="p-4 text-sm italic text-text-2">You&apos;re watching. To play, scan the QR code the game creator shows you.</Card>
         ) : null}
-        {view.me.creator ? (
-          <Link href={`/g/${view.game.code}/admin`} className="block text-sm text-accent underline underline-offset-[3px]">
+        {view.me.manager ? (
+          <Link href={`/g/${view.game.code}/admin`} className="-my-1 flex min-h-11 items-center text-[15px] text-accent underline underline-offset-[3px]">
             Game setup and QR codes ›
           </Link>
         ) : null}
@@ -125,6 +126,7 @@ function GamePage() {
           </div>
         ) : null}
         {current === "gm" ? <GmPanel view={view} code={code} serverNow={serverNow} onChanged={refresh} notes={turnNotes} /> : null}
+        <HomeLink />
       </div>
     </main>
   )

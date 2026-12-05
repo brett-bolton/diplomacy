@@ -3,9 +3,9 @@
 // Small shared UI pieces, in the "Dispatch" look: paper, ink rules, an oxblood accent.
 
 import Link from "next/link"
-import type { ButtonHTMLAttributes, ReactNode } from "react"
+import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from "react"
 
-type Variant = "primary" | "secondary" | "ghost" | "danger"
+type Variant = "primary" | "secondary" | "accent" | "ghost" | "danger"
 
 export function Button({
   variant = "secondary",
@@ -15,6 +15,8 @@ export function Button({
   const styles: Record<Variant, string> = {
     primary: "bg-accent text-accent-text border-accent hover:opacity-90 font-semibold",
     secondary: "bg-surface text-text border-text/70 hover:bg-surface-2 font-medium",
+    /** A secondary button picked out in the accent color: a suggestion, not the main action. */
+    accent: "bg-surface text-accent border-accent hover:bg-accent-soft font-medium",
     ghost: "bg-transparent text-text-2 border-transparent hover:bg-surface-2 hover:text-text",
     danger: "bg-danger text-accent-text border-danger hover:opacity-90 font-semibold",
   }
@@ -70,6 +72,27 @@ export function Pill({ children, tone = "neutral" }: { children: ReactNode; tone
   return <span className={`inline-flex items-center rounded-sm px-2 py-0.5 text-[13px] italic ${tones[tone]}`}>{children}</span>
 }
 
+/**
+ * An on/off switch. The track is 28px high; the button around it is 44px, so
+ * it is easy to hit with a thumb without making its row taller.
+ */
+export function Switch({ checked, onChange, disabled, labelledBy }: { checked: boolean; onChange: (on: boolean) => void; disabled?: boolean; labelledBy: string }) {
+  return (
+    <button
+      role="switch"
+      aria-checked={checked}
+      aria-labelledby={labelledBy}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className="-my-2 -mr-1 inline-flex h-11 w-14 shrink-0 items-center justify-center disabled:opacity-50"
+    >
+      <span className={`relative block h-7 w-12 rounded-full border transition ${checked ? "border-accent bg-accent" : "border-line-strong bg-surface-2"}`}>
+        <span className={`absolute top-0.5 h-5.5 w-5.5 rounded-full bg-white shadow transition-all ${checked ? "left-[22px]" : "left-0.5"}`} />
+      </span>
+    </button>
+  )
+}
+
 export function ErrorText({ children }: { children: ReactNode }) {
   if (!children) return null
   return (
@@ -79,15 +102,59 @@ export function ErrorText({ children }: { children: ReactNode }) {
   )
 }
 
-/** A bottom sheet / modal that lives in normal flow on top of everything. */
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+/**
+ * A bottom sheet / modal on top of everything. While it is open the page
+ * behind doesn't scroll, the keyboard stays inside it (Escape closes it), and
+ * closing it puts the focus back where it was.
+ */
 export function Sheet({ open, onClose, title, eyebrow, children }: { open: boolean; onClose: () => void; title: string; eyebrow?: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  const close = useRef(onClose)
+  useEffect(() => {
+    close.current = onClose
+  })
+  useEffect(() => {
+    if (!open) return
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const { overflow } = document.body.style
+    document.body.style.overflow = "hidden"
+    box.current?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") return close.current()
+      if (e.key !== "Tab" || !box.current) return
+      const items = [...box.current.querySelectorAll<HTMLElement>(FOCUSABLE)]
+      const first = items[0]
+      const last = items[items.length - 1]
+      const at = document.activeElement
+      if (!first) e.preventDefault()
+      else if (e.shiftKey && (at === first || at === box.current)) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && (at === last || !box.current.contains(at))) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+    document.addEventListener("keydown", onKey)
+    return () => {
+      document.body.style.overflow = overflow
+      document.removeEventListener("keydown", onKey)
+      opener?.focus()
+    }
+  }, [open])
+
   if (!open) return null
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-[#1f1a14]/40 sm:items-center" onClick={onClose}>
+    <div className="fixed inset-0 z-40 flex items-end justify-center overscroll-contain bg-[#1f1a14]/40 sm:items-center" onClick={onClose}>
       <div
+        ref={box}
         role="dialog"
+        aria-modal="true"
         aria-label={title}
-        className="safe-bottom max-h-[85dvh] w-full max-w-md overflow-y-auto border-t border-text bg-surface px-4 pt-4 shadow-[0_-3px_0_-2px_var(--text),0_-12px_30px_rgb(31_26_20/0.14)] sm:border sm:pb-5"
+        tabIndex={-1}
+        className="safe-bottom max-h-[85dvh] w-full max-w-md overflow-y-auto overscroll-contain border-t border-text bg-surface px-4 pt-4 shadow-[0_-3px_0_-2px_var(--text),0_-12px_30px_rgb(31_26_20/0.14)] outline-none sm:border sm:pb-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-start justify-between gap-4">

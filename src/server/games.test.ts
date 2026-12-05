@@ -9,15 +9,19 @@ import type { Db } from "./db"
 import {
   GameError,
   createGame,
+  cancelTimer,
   extendTimer,
   getHistory,
   getView,
   issueJoinToken,
+  issueManageToken,
   joinGame,
   joinWithLink,
   listGames,
   recordDraw,
+  redeemManageToken,
   setPhysicalBoard,
+  setPrivate,
   saveDraft,
   setTimer,
   submitOrders,
@@ -105,11 +109,21 @@ describe("creating and joining", () => {
     expect((await getView(db, code, { deviceToken: newPhone })).me.powers).toEqual(["FRA"])
   })
 
-  it("only the creator can issue join links or record a draw", async () => {
+  it("only the creator and the game master can issue join links or record a draw", async () => {
     const { code, phones } = await sevenPlayerGame()
     const view = await getView(db, code, phones.France)
     await expectError(issueJoinToken(db, code, phones.France, view.participants[0].id, false), 403)
     await expectError(recordDraw(db, code, phones.France), 403)
+    expect(view.me.manager).toBe(false)
+
+    // Austria is the game master: their phone runs the setup too, with no creator cookie.
+    expect((await getView(db, code, phones.Austria)).me).toMatchObject({ creator: false, manager: true })
+    const england = view.participants.find((p) => p.name === "England")!
+    const token = await issueJoinToken(db, code, phones.Austria, england.id, true)
+    expect((await getView(db, code, phones.England)).me.participantId).toBeNull()
+    await joinGame(db, code, token)
+    await recordDraw(db, code, phones.Austria)
+    expect((await getView(db, code, {})).game.result).toEqual({ kind: "draw" })
   })
 
   it("stores tokens hashed, never in plain text", async () => {
@@ -503,6 +517,90 @@ describe("turn timer", () => {
   })
 })
 
+describe("stopping the timer", () => {
+  it("lets the game master stop it and start a shorter one", async () => {
+    const { code, phones } = await sevenPlayerGame({ standaloneGm: true })
+    await expectError(cancelTimer(db, code, phones.GM), 409, /no running timer/)
+    await setTimer(db, code, phones.GM, 30)
+    await extendTimer(db, code, phones.GM)
+    await expectError(cancelTimer(db, code, phones.France), 403)
+    await cancelTimer(db, code, phones.GM)
+    let v = await getView(db, code, phones.France)
+    expect(v.phase.deadlineAt).toBeNull()
+    expect(v.phase.timerExtensions).toBe(0)
+
+    // Nothing was adjudicated, and long after the old deadline the phase is still open.
+    tick(60 * 60_000)
+    expect((await getView(db, code, phones.France)).phase.label).toBe("Spring 1901 · Orders")
+    await setTimer(db, code, phones.GM, 5)
+    v = await getView(db, code, phones.France)
+    expect(new Date(v.phase.deadlineAt!).getTime() - new Date(v.serverNow).getTime()).toBe(5 * 60_000)
+  })
+
+  it("can't stop a timer that has already run out", async () => {
+    const { code, phones } = await sevenPlayerGame({ standaloneGm: true })
+    await setTimer(db, code, phones.GM, 1)
+    tick(61_000)
+    await expectError(cancelTimer(db, code, phones.GM), 409, /already run out/)
+    expect((await getView(db, code, phones.France)).phase.label).toBe("Fall 1901 · Orders")
+  })
+})
+
+describe("managing from another device", () => {
+  it("a manage link gives the device that opens it creator control, once", async () => {
+    const { code, creator, phones } = await sevenPlayerGame()
+    expect((await getView(db, code, creator)).game.manageLinkOut).toBe(false)
+    const token = await issueManageToken(db, code, creator)
+    expect((await getView(db, code, creator)).game.manageLinkOut).toBe(true)
+    // Only people who run the setup are told a link is out.
+    expect((await getView(db, code, phones.France)).game.manageLinkOut).toBe(false)
+
+    const { creatorToken } = await redeemManageToken(db, code, token)
+    const laptop: Credentials = { creatorToken }
+    expect((await getView(db, code, laptop)).me).toMatchObject({ creator: true, manager: true })
+    expect((await getView(db, code, creator)).game.manageLinkOut).toBe(false)
+    await expectError(redeemManageToken(db, code, token), 404, /already been used/)
+
+    // Both devices now run the game.
+    const france = (await getView(db, code, laptop)).participants.find((p) => p.name === "France")!
+    await issueJoinToken(db, code, laptop, france.id, false)
+    await issueJoinToken(db, code, creator, france.id, false)
+  })
+
+  it("is the way back in when the creator's cookie is gone: the game master makes the link", async () => {
+    const { code, phones } = await sevenPlayerGame()
+    await expectError(issueManageToken(db, code, phones.France), 403)
+    await expectError(issueManageToken(db, code, {}), 403)
+    const token = await issueManageToken(db, code, phones.Austria)
+    const { creatorToken } = await redeemManageToken(db, code, token)
+    expect((await getView(db, code, { creatorToken })).me.creator).toBe(true)
+  })
+
+  it("a new link replaces one that hasn't been opened, and nothing is stored in plain text", async () => {
+    const { code, creator } = await sevenPlayerGame()
+    const first = await issueManageToken(db, code, creator)
+    const second = await issueManageToken(db, code, creator)
+    await expectError(redeemManageToken(db, code, first), 404)
+    await expectError(redeemManageToken(db, code, ""), 404)
+    const [before] = await db.select().from(schema.games).where(eq(schema.games.code, code))
+    expect(JSON.stringify(before)).not.toContain(second)
+    const { creatorToken } = await redeemManageToken(db, code, second)
+    const [after] = await db.select().from(schema.games).where(eq(schema.games.code, code))
+    expect(JSON.stringify(after)).not.toContain(creatorToken)
+    expect(after.creatorLinkHash).toBeNull()
+    expect(after.creatorTokenHashes).toHaveLength(1)
+  })
+
+  it("keeps the five newest extra devices; the device that created the game never drops off", async () => {
+    const { code, creator } = await sevenPlayerGame()
+    const devices: Credentials[] = []
+    for (let i = 0; i < 6; i++) devices.push({ creatorToken: (await redeemManageToken(db, code, await issueManageToken(db, code, creator))).creatorToken })
+    expect((await getView(db, code, devices[0])).me.creator).toBe(false)
+    for (const d of devices.slice(1)) expect((await getView(db, code, d)).me.creator).toBe(true)
+    expect((await getView(db, code, creator)).me.creator).toBe(true)
+  })
+})
+
 describe("physical moves checklist", () => {
   it("is shared between phones and can be marked done", async () => {
     const { code, phones } = await sevenPlayerGame()
@@ -662,6 +760,18 @@ describe("listing games", () => {
     })
     expect((await listGames(db)).map((g) => g.code)).toEqual([listed.code])
     expect((await getView(db, code, {})).game.name).toBe("Secret")
+  })
+
+  it("lets the creator or game master unlist a game later, and list it again", async () => {
+    const { code, creator, phones } = await sevenPlayerGame()
+    expect((await getView(db, code, {})).game.isPrivate).toBe(false)
+    await expectError(setPrivate(db, code, phones.France, true), 403)
+    await expectError(setPrivate(db, code, creator, "yes" as unknown as boolean), 400)
+    await setPrivate(db, code, creator, true)
+    expect(await listGames(db)).toEqual([])
+    expect((await getView(db, code, {})).game).toMatchObject({ name: "Test", isPrivate: true })
+    await setPrivate(db, code, phones.Austria, false)
+    expect((await listGames(db)).map((g) => g.code)).toEqual([code])
   })
 
   it("limits each section on its own, so finished games still show", async () => {

@@ -57,9 +57,17 @@ type ParticipantRow = typeof participants.$inferSelect
 type PhaseRow = typeof phases.$inferSelect
 
 interface Identity {
+  /** This device holds creator control: it created the game, or opened a manage link. */
   creator: boolean
   participant?: ParticipantRow
 }
+
+/** May run the game's setup: the creator's devices, and the game master's phone. */
+const manages = (me: Identity) => me.creator || !!me.participant?.isGameMaster
+
+const MANAGERS_ONLY = "Only the game creator or game master can do that."
+/** How many extra devices can hold creator control (the oldest drops off). */
+const MAX_CREATOR_DEVICES = 5
 
 // ---------------------------------------------------------------------------
 // Create and join
@@ -308,12 +316,12 @@ async function createLobby(
   return { code, creatorToken, deviceToken }
 }
 
-/** Creator: get a fresh one-time join link for a participant. `reset` also signs out their current phone. */
+/** Creator or game master: get a fresh one-time join link for a participant. `reset` also signs out their current phone. */
 export async function issueJoinToken(db: Db, code: string, creds: Credentials, participantId: string, reset: boolean): Promise<string> {
   return db.transaction(async (tx) => {
     const game = await loadGame(tx, code)
     const me = await identify(tx, game, creds)
-    if (!me.creator) fail(403, "Only the game creator can do that.")
+    if (!manages(me)) fail(403, MANAGERS_ONLY)
     const [p] = await tx.select().from(participants).where(and(eq(participants.id, participantId), eq(participants.gameId, game.id)))
     if (!p) fail(404, "No such participant.")
     const token = newToken()
@@ -419,8 +427,9 @@ export interface LobbyMember {
 
 export interface LobbyView {
   kind: "lobby"
-  game: { code: string; name: string; status: "lobby"; physicalBoard: boolean }
-  me: { creator: boolean; participantId: string | null; name: string | null; plays: boolean; isGameMaster: boolean }
+  game: { code: string; name: string; status: "lobby"; physicalBoard: boolean; isPrivate: boolean; manageLinkOut: boolean }
+  /** `manager`: runs the setup (the creator's devices, and the game master's phone). */
+  me: { creator: boolean; manager: boolean; participantId: string | null; name: string | null; plays: boolean; isGameMaster: boolean }
   lobby: {
     assignment: LobbySettings["assignment"]
     countMode: LobbySettings["countMode"]
@@ -431,7 +440,7 @@ export interface LobbyView {
     /** The seats to fill, once the player count is settled. */
     seats: Power[][] | null
     members: LobbyMember[]
-    /** The invite link, for the creator only. */
+    /** The invite link, for the creator and game master only. */
     inviteUrl: string | null
     /** Why the game can't start yet, or null when it can. */
     startBlocker: string | null
@@ -490,7 +499,7 @@ export async function updateLobby(db: Db, code: string, creds: Credentials, chan
       return seat as number
     }
     const mustBeCreator = () => {
-      if (!me.creator) fail(403, "Only the game creator can do that.")
+      if (!manages(me)) fail(403, MANAGERS_ONLY)
     }
 
     switch (change?.action) {
@@ -594,9 +603,17 @@ function lobbyView(game: GameRow, me: Identity, members: ParticipantRow[], origi
   const s = settled(game)
   return {
     kind: "lobby",
-    game: { code: game.code, name: game.name, status: "lobby", physicalBoard: game.physicalBoard },
+    game: {
+      code: game.code,
+      name: game.name,
+      status: "lobby",
+      physicalBoard: game.physicalBoard,
+      isPrivate: game.isPrivate,
+      manageLinkOut: manages(me) && !!game.creatorLinkHash,
+    },
     me: {
       creator: me.creator,
+      manager: manages(me),
       participantId: me.participant?.id ?? null,
       name: me.participant?.displayName ?? null,
       plays: !!me.participant?.plays,
@@ -618,7 +635,7 @@ function lobbyView(game: GameRow, me: Identity, members: ParticipantRow[], origi
           plays: m.plays,
           isGameMaster: m.isGameMaster,
         })),
-      inviteUrl: me.creator && game.inviteToken ? `${origin}/j/${game.code}#${game.inviteToken}` : null,
+      inviteUrl: manages(me) && game.inviteToken ? `${origin}/j/${game.code}#${game.inviteToken}` : null,
       startBlocker: startBlocker(game, members),
     },
     serverNow: now().toISOString(),
@@ -664,10 +681,16 @@ export interface GameView {
     startKind: string
     /** Board features on: show the checklist. Off: show the last-turn summary instead. */
     physicalBoard: boolean
+    /** Left out of the games list on the home page. */
+    isPrivate: boolean
+    /** A manage link is out and hasn't been opened yet (always false unless the caller runs the setup). */
+    manageLinkOut: boolean
     result: GameState["result"] | null
   }
   me: {
     creator: boolean
+    /** Runs the setup: the creator's devices, and the game master's phone. */
+    manager: boolean
     participantId: string | null
     name: string | null
     isGameMaster: boolean
@@ -829,10 +852,13 @@ async function gameView(tx: Tx, code: string, creds: Credentials): Promise<GameV
       status: game.status,
       startKind: game.startKind,
       physicalBoard: game.physicalBoard,
+      isPrivate: game.isPrivate,
+      manageLinkOut: manages(me) && !!game.creatorLinkHash,
       result: (game.result as GameState["result"]) ?? null,
     },
     me: {
       creator: me.creator,
+      manager: manages(me),
       participantId: me.participant?.id ?? null,
       name: me.participant?.displayName ?? null,
       isGameMaster: !!me.participant?.isGameMaster,
@@ -1094,7 +1120,7 @@ export async function setTimer(db: Db, code: string, creds: Credentials, minutes
     if (!me.participant?.isGameMaster) fail(403, "Only the game master can set the timer.")
     const phase = await lockCurrentPhase(tx, game)
     if (game.status !== "active" || phase.status !== "open") fail(409, "There's no open phase to time.")
-    if (phase.deadlineAt && now() < phase.deadlineAt) fail(409, "A timer is already running. Extend it instead.")
+    if (phase.deadlineAt && now() < phase.deadlineAt) fail(409, "A timer is already running. Extend it, or stop it to set a new one.")
     if (!Number.isInteger(minutes) || minutes < 1 || minutes > 240) fail(400, "Choose 1 to 240 minutes.")
     await tx
       .update(phases)
@@ -1116,6 +1142,19 @@ export async function extendTimer(db: Db, code: string, creds: Credentials): Pro
       .update(phases)
       .set({ deadlineAt: new Date(phase.deadlineAt!.getTime() + 5 * 60_000), timerExtensions: phase.timerExtensions + 1 })
       .where(eq(phases.id, phase.id))
+  })
+}
+
+/** Stop a running timer: the phase goes back to waiting for everyone. A new one can be set straight away. */
+export async function cancelTimer(db: Db, code: string, creds: Credentials): Promise<void> {
+  await db.transaction(async (tx) => {
+    const game = await loadStartedGame(tx, code)
+    if (await expireIfDue(tx, game)) fail(409, "The timer has already run out.")
+    const me = await identify(tx, game, creds)
+    if (!me.participant?.isGameMaster) fail(403, "Only the game master can stop the timer.")
+    const phase = await lockCurrentPhase(tx, game)
+    if (phase.status !== "open" || !phase.deadlineAt) fail(409, "There's no running timer to stop.")
+    await tx.update(phases).set({ deadlineAt: null, timerSetAt: null, timerExtensions: 0 }).where(eq(phases.id, phase.id))
   })
 }
 
@@ -1251,9 +1290,54 @@ export async function setPhysicalBoard(db: Db, code: string, creds: Credentials,
   await db.transaction(async (tx) => {
     const game = await loadGame(tx, code)
     const me = await identify(tx, game, creds)
-    if (!me.creator && !me.participant?.isGameMaster) fail(403, "Only the game creator or game master can change this.")
+    if (!manages(me)) fail(403, "Only the game creator or game master can change this.")
     if (typeof on !== "boolean") fail(400, "Choose on or off.")
     await tx.update(games).set({ physicalBoard: on }).where(eq(games.id, game.id))
+  })
+}
+
+/** Creator or game master: take the game off the home page's games list, or put it back. */
+export async function setPrivate(db: Db, code: string, creds: Credentials, isPrivate: boolean) {
+  await db.transaction(async (tx) => {
+    const game = await loadGame(tx, code)
+    const me = await identify(tx, game, creds)
+    if (!manages(me)) fail(403, "Only the game creator or game master can change this.")
+    if (typeof isPrivate !== "boolean") fail(400, "Choose listed or private.")
+    await tx.update(games).set({ isPrivate }).where(eq(games.id, game.id))
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Managing from another device
+
+/**
+ * Creator or game master: a one-time link that gives the device that opens it
+ * creator control. It is the way back in for a creator who loses this phone or
+ * clears its cookies (kept somewhere safe beforehand), and the way to bring in a
+ * co-host. Asking again replaces a link that hasn't been opened.
+ */
+export async function issueManageToken(db: Db, code: string, creds: Credentials): Promise<string> {
+  return db.transaction(async (tx) => {
+    const game = await lockGame(tx, code)
+    const me = await identify(tx, game, creds)
+    if (!manages(me)) fail(403, MANAGERS_ONLY)
+    const token = newToken()
+    await tx.update(games).set({ creatorLinkHash: hashToken(token) }).where(eq(games.id, game.id))
+    return token
+  })
+}
+
+const USED_MANAGE_LINK = "This link has already been used or replaced. Ask whoever runs the game for a new one."
+
+/** A device opened a manage link: swap its token for a creator token of its own. */
+export async function redeemManageToken(db: Db, code: string, token: string): Promise<{ creatorToken: string }> {
+  return db.transaction(async (tx) => {
+    const game = await lockGame(tx, code)
+    if (!token || !game.creatorLinkHash || hashToken(token) !== game.creatorLinkHash) fail(404, USED_MANAGE_LINK)
+    const creatorToken = newToken()
+    const devices = [...game.creatorTokenHashes, hashToken(creatorToken)].slice(-MAX_CREATOR_DEVICES)
+    await tx.update(games).set({ creatorLinkHash: null, creatorTokenHashes: devices }).where(eq(games.id, game.id))
+    return { creatorToken }
   })
 }
 
@@ -1261,7 +1345,7 @@ export async function recordDraw(db: Db, code: string, creds: Credentials) {
   await db.transaction(async (tx) => {
     const game = await loadStartedGame(tx, code)
     const me = await identify(tx, game, creds)
-    if (!me.creator) fail(403, "Only the game creator can record a draw.")
+    if (!manages(me)) fail(403, "Only the game creator or game master can record a draw.")
     if (game.status !== "active") fail(409, "The game is already over.")
     await tx.update(games).set({ status: "finished", result: { kind: "draw" } }).where(eq(games.id, game.id))
   })
@@ -1295,7 +1379,8 @@ async function lockGame(tx: Tx, code: string): Promise<GameRow> {
 }
 
 async function identify(tx: Tx, game: GameRow, creds: Credentials): Promise<Identity> {
-  const creator = !!creds.creatorToken && hashToken(creds.creatorToken) === game.creatorTokenHash
+  const hash = creds.creatorToken ? hashToken(creds.creatorToken) : null
+  const creator = hash !== null && (hash === game.creatorTokenHash || game.creatorTokenHashes.includes(hash))
   let participant: ParticipantRow | undefined
   if (creds.deviceToken) {
     ;[participant] = await tx

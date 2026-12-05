@@ -56,16 +56,23 @@ export function GmPanel({ view, code, serverNow, onChanged, notes }: { view: Gam
               <Button className="mt-3 w-full" disabled={busy} onClick={() => run(() => api.extendTimer(code))}>
                 +5 minutes
               </Button>
+              <Button variant="ghost" className="mt-1 w-full" disabled={busy} onClick={() => run(() => api.cancelTimer(code))}>
+                Stop the timer
+              </Button>
+              <p className="mt-1 text-xs text-text-3">Stopping it leaves the phase open with no deadline. You can start a new one, shorter or longer, straight away.</p>
             </>
           ) : (
             <>
               <p className="mt-1 text-sm text-text-2">
-                Optional. Set it any time during this phase. The rulebook suggests 30 minutes before the first turn and 15 before each later turn.
+                Optional. Tap a time and the countdown starts for everyone straight away. The rulebook suggests 30 minutes before the first turn and 15 before each later turn.
               </p>
-              <div className="mt-3 grid grid-cols-4 gap-2">
+              <div className="mt-3 grid grid-cols-4 gap-2" role="group" aria-label="Start a timer">
                 {PRESETS.map((m) => (
-                  <Button key={m} variant={m === suggested ? "primary" : "secondary"} disabled={busy} onClick={() => run(() => api.setTimer(code, m))}>
-                    {m} min
+                  <Button key={m} variant={m === suggested ? "accent" : "secondary"} className="px-1" disabled={busy} onClick={() => run(() => api.setTimer(code, m))}>
+                    <span className="flex flex-col items-center leading-tight">
+                      <span>{m} min</span>{" "}
+                      {m === suggested ? <span className="text-[11px] font-normal italic">suggested</span> : null}
+                    </span>
                   </Button>
                 ))}
               </div>

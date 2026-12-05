@@ -12,7 +12,7 @@ import type { NewParticipant } from "@/server/games"
 import { Button, Card, ErrorText, Pill } from "./kit"
 import { FormWithSummary, Unset } from "./layout"
 import { CenterOwners } from "./CenterOwners"
-import { BoardChoice, CountPicker, CreateButton, Segmented, countHint, inputCls, type CommonFields } from "./NewGameParts"
+import { BoardChoice, CountPicker, CreateButton, FieldError, Segmented, countHint, focusFirstInvalid, inputCls, type CommonFields } from "./NewGameParts"
 import { placeName, powerName, unitLabel } from "./text"
 
 function seatLabel(powers: Power[]) {
@@ -38,6 +38,8 @@ export function NewGameNames({ common, head }: { common: CommonFields; head: Rea
   const [start, setStart] = useState<"standard" | "custom">("standard")
   const [physicalBoard, setPhysicalBoard] = useState(false)
   const [custom, setCustom] = useState<CustomPosition>(standardPosition)
+  /** Set by a Create that was stopped: empty name fields are marked from then on. */
+  const [marking, setMarking] = useState(false)
 
   const variant = VARIANTS[count]
   const seats = variant.seats
@@ -105,7 +107,20 @@ export function NewGameNames({ common, head }: { common: CommonFields; head: Rea
   ]
 
   return (
-    <FormWithSummary summary={summary} action={<CreateButton input={input} check={problem} next={(code) => `/g/${code}/admin`} />}>
+    <FormWithSummary
+      summary={summary}
+      action={
+        <CreateButton
+          input={input}
+          check={problem}
+          next={(code) => `/g/${code}/admin`}
+          onProblem={() => {
+            setMarking(true)
+            focusFirstInvalid()
+          }}
+        />
+      }
+    >
       {head}
       <Card className="space-y-3 p-4">
         <div>
@@ -118,7 +133,7 @@ export function NewGameNames({ common, head }: { common: CommonFields; head: Rea
 
         <div className="flex items-center justify-between">
           <span className="text-sm font-medium">Who plays which empire</span>
-          <Button variant="ghost" className="min-h-9 text-sm" onClick={shuffle}>
+          <Button variant="ghost" className="-my-2 px-2 text-[15px]" onClick={shuffle}>
             Shuffle
           </Button>
         </div>
@@ -132,7 +147,9 @@ export function NewGameNames({ common, head }: { common: CommonFields; head: Rea
               onChange={(e) => setNames((ns) => ns.map((n, j) => (j === i ? e.target.value : n)))}
               placeholder="Player name"
               maxLength={40}
+              aria-invalid={marking && !names[i]?.trim() ? true : undefined}
             />
+            {marking && !names[i]?.trim() ? <FieldError>Enter a name</FieldError> : null}
           </label>
         ))}
         </div>
@@ -159,7 +176,18 @@ export function NewGameNames({ common, head }: { common: CommonFields; head: Rea
             ))}
           </select>
         ) : (
-          <input className={inputCls} value={gmName} onChange={(e) => setGmName(e.target.value)} placeholder="Game master's name" maxLength={40} />
+          <>
+            <input
+              className={inputCls}
+              value={gmName}
+              onChange={(e) => setGmName(e.target.value)}
+              placeholder="Game master's name"
+              aria-label="Game master's name"
+              maxLength={40}
+              aria-invalid={marking && !gmName.trim() ? true : undefined}
+            />
+            {marking && !gmName.trim() ? <FieldError>Enter the game master&apos;s name</FieldError> : null}
+          </>
         )}
       </Card>
 
