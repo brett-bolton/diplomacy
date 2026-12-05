@@ -5,12 +5,13 @@
 
 import { useMemo, useState, type ReactNode } from "react"
 import { checkCustomPosition, type CustomPosition } from "@/engine/custom"
-import { PROVINCES, STANDARD_START, SUPPLY_CENTERS, homeCenters, isValidUnitLocation } from "@/engine/map/standard"
+import { PROVINCES, STANDARD_START, homeCenters, isValidUnitLocation } from "@/engine/map/standard"
 import { POWERS, type Coast, type Power, type ProvinceId, type Unit, type UnitType } from "@/engine/types"
 import { VARIANTS } from "@/engine/variants"
 import type { NewParticipant } from "@/server/games"
 import { Button, Card, ErrorText, Pill } from "./kit"
 import { FormWithSummary, Unset } from "./layout"
+import { CenterOwners } from "./CenterOwners"
 import { BoardChoice, CountPicker, CreateButton, Segmented, countHint, inputCls, type CommonFields } from "./NewGameParts"
 import { placeName, powerName, unitLabel } from "./text"
 
@@ -299,30 +300,7 @@ export function CustomEditor({ value, onChange, errors, warnings }: { value: Cus
 
       <div>
         <p className="mb-1 text-sm font-medium">Supply center owners</p>
-        <div className="grid grid-cols-2 gap-1.5">
-          {[...SUPPLY_CENTERS].sort((a, b) => PROVINCES[a].name.localeCompare(PROVINCES[b].name)).map((sc) => (
-            <label key={sc} className="flex items-center justify-between gap-2 rounded-lg border border-line px-2 py-1">
-              <span className="truncate text-xs">{PROVINCES[sc].name}</span>
-              <select
-                className="rounded-md bg-transparent text-xs"
-                value={value.owners[sc] ?? ""}
-                onChange={(e) => {
-                  const owners = { ...value.owners }
-                  if (e.target.value) owners[sc] = e.target.value as Power
-                  else delete owners[sc]
-                  onChange({ ...value, owners })
-                }}
-              >
-                <option value="">Neutral</option>
-                {POWERS.map((p) => (
-                  <option key={p} value={p}>
-                    {powerName(p)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
-        </div>
+        <CenterOwners owners={value.owners} onChange={(owners) => onChange({ ...value, owners })} />
       </div>
 
       {errors.map((e) => (

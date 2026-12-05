@@ -110,6 +110,15 @@ describe("phase cycle", () => {
     expect(after.records[0].retreats?.[0].result).toEqual({ kind: "disbanded", reason: "no-order" })
   })
 
+  it("starts a custom position at Winter and resolves its builds into Spring", () => {
+    const g0 = customGame(7, { year: 1903, season: "winter", units: [u("FRA", "A", "par")], owners: { par: "FRA", bre: "FRA" } })
+    expect(phaseLabel(g0)).toBe("Winter 1903 · Builds")
+    expect(powersToOrder(g0)).toEqual(["FRA"])
+    const r = resolvePhase(g0, new Map([["FRA", [{ kind: "build", unitType: "F", at: { province: "bre" } }]]]))
+    expect(phaseLabel(r.state)).toBe("Spring 1904 · Orders")
+    expect(units(r.state, "FRA").sort()).toEqual(["bre", "par"])
+  })
+
   it("lets a power that missed a phase order normally in the next one", () => {
     let g = newGame(7)
     g = resolvePhase(g, new Map()).state // nobody ordered in Spring

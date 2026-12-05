@@ -76,12 +76,16 @@ export function newGame(playerCount: number): GameState {
   }
 }
 
-/** Start from a position typed in by the game creator (a Spring or Fall movement phase). */
+/**
+ * Start from a set-up position: a Spring or Fall movement phase, or a Winter
+ * adjustment phase (builds and disbands follow from the units and owners).
+ */
 export function customGame(
   playerCount: number,
-  start: { year: number; season: "spring" | "fall"; units: Unit[]; owners: Record<ProvinceId, Power> },
+  start: { year: number; season: "spring" | "fall" | "winter"; units: Unit[]; owners: Record<ProvinceId, Power> },
 ): GameState {
-  return { playerCount, year: start.year, season: start.season, phase: "movement", units: start.units, owners: start.owners, dislodged: [] }
+  const phase = start.season === "winter" ? "adjustment" : "movement"
+  return { playerCount, year: start.year, season: start.season, phase, units: start.units, owners: start.owners, dislodged: [] }
 }
 
 export function variantOf(state: GameState): Variant {
