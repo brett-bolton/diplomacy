@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { openPhase } from "./api"
 
 // Winter disbands on a phone: Russia owns its four home centers but has five
 // units (six for two disbands), so after an all-hold Fall it must remove one
@@ -35,7 +36,7 @@ async function russiaInWinter(page: Page, units: Unit[]): Promise<string> {
   const { url } = await (await page.request.post(`/api/games/${code}/participants/${russia.id}/link`, { data: {} })).json()
   await page.goto(url)
   await expect(page).toHaveURL(new RegExp(`/g/${code}$`))
-  expect((await page.request.post(`/api/games/${code}/submit`, { data: { requestId: "fall" } })).ok()).toBe(true)
+  expect((await page.request.post(`/api/games/${code}/submit`, { data: { phaseId: await openPhase(page.request, code), requestId: "fall" } })).ok()).toBe(true)
 
   await page.reload()
   await expect(page.getByText("Winter 1901 · Builds").first()).toBeVisible()

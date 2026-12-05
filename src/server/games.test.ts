@@ -957,3 +957,108 @@ describe("Winter disbands (reinforcement round)", () => {
     expect(russianUnits(spring)).toEqual(["A lvn", "A ukr", "A war", "F sev"])
   })
 })
+
+describe("orders belong to one phase", () => {
+  /** Everyone submits (all holds), so Spring is adjudicated and Fall is open. */
+  async function intoFall() {
+    const game = await sevenPlayerGame()
+    const spring = (await getView(db, game.code, game.phones.France)).phase.id
+    for (const [i, n] of SEVEN.entries()) await submitOrders(db, game.code, game.phones[n], `spring-${i}`, spring)
+    const fall = await getView(db, game.code, game.phones.France)
+    expect(fall.phase.label).toBe("Fall 1901 · Orders")
+    return { ...game, spring, fall: fall.phase.id }
+  }
+
+  const submitted = async (code: string, who: Credentials, power: string) => (await getView(db, code, who)).powers.find((p) => p.power === power)?.submitted
+
+  it("refuses a submit written for a phase that is already over", async () => {
+    const { code, phones, spring } = await intoFall()
+    // France's phone still shows Spring (say the timer ran out while they were reviewing) and locks in.
+    await expectError(submitOrders(db, code, phones.France, "late", spring), 409, /already been adjudicated/)
+    expect(await submitted(code, phones.France, "FRA")).toBe(false)
+  })
+
+  it("answers a retry of the submit that adjudicated, without touching the next phase", async () => {
+    const { code, phones, spring } = await intoFall()
+    // Turkey was last in: its submit adjudicated Spring. The reply was lost, so the phone sends it again.
+    expect(await submitOrders(db, code, phones.Turkey, "spring-6", spring)).toEqual({ adjudicated: true })
+    expect(await submitted(code, phones.Turkey, "TUR")).toBe(false)
+    expect((await getView(db, code, phones.Turkey)).myOrders).toEqual([])
+  })
+
+  it("refuses a draft written for a phase that is already over", async () => {
+    const { code, phones, spring, fall } = await intoFall()
+    const hold = [{ kind: "hold", unit: "par" }]
+    await expectError(saveDraft(db, code, phones.France, "FRA", hold, spring), 409, /already been adjudicated/)
+    expect((await getView(db, code, phones.France)).myOrders).toEqual([])
+    await saveDraft(db, code, phones.France, "FRA", hold, fall)
+    expect((await getView(db, code, phones.France)).myOrders).toEqual([{ power: "FRA", status: "draft", orders: hold }])
+  })
+
+  it("says time's up, not stale, to the player whose submit finds the timer run out", async () => {
+    const { code, phones } = await sevenPlayerGame()
+    const spring = (await getView(db, code, phones.France)).phase.id
+    await setTimer(db, code, phones.Austria, 1)
+    tick(61_000)
+    await expectError(submitOrders(db, code, phones.France, "r", spring), 409, /Time's up/)
+  })
+})
+
+describe("malformed requests", () => {
+  const two = [
+    { name: "A", seat: 0, isGameMaster: true },
+    { name: "B", seat: 1, isGameMaster: false },
+  ]
+  const bad = (input: unknown) => createGame(db, input as Parameters<typeof createGame>[1])
+
+  it("turns down a game that isn't the right shape, as a 400", async () => {
+    await expectError(bad(null), 400)
+    await expectError(bad({ name: 123, playerCount: 2, participants: two }), 400, /name/)
+    await expectError(bad({ name: "x", playerCount: 2, participants: [null, null] }), 400)
+    await expectError(bad({ name: "x", playerCount: 2, participants: "everyone" }), 400)
+    await expectError(bad({ name: "x", playerCount: 2, participants: two, physicalBoard: "yes" }), 400, /on or off/)
+    await expectError(bad({ name: "x", playerCount: 2, participants: two, private: 1 }), 400, /on or off/)
+    await expectError(bad({ name: "x", playerCount: 2, participants: two, creator: "me" }), 400)
+    await expectError(bad({ name: "x", playerCount: 2, participants: two, custom: {} }), 400, /starting position/)
+    await expectError(bad({ name: "x", playerCount: 2, participants: two, custom: { year: 1914, season: "spring", units: [{}], owners: {} } }), 400, /starting position/)
+    await expectError(bad({ name: "x", mode: "lobby", creator: "me" }), 400)
+  })
+
+  it("keeps only what a player and an order are made of", async () => {
+    const { code, creatorToken } = await bad({
+      name: "x",
+      playerCount: 2,
+      participants: two.map((p) => ({ ...p, deviceTokenHash: "mine", junk: "<b>" })),
+    })
+    const view = await getView(db, code, { creatorToken })
+    expect(view.participants.map((p) => p.joined)).toEqual([false, false])
+
+    const { code: game, phones } = await sevenPlayerGame()
+    const order = { kind: "move", unit: "par", to: { province: "bur", junk: 1 }, viaConvoy: "yes", junk: "<img src=x>" }
+    await saveDraft(db, game, phones.France, "FRA", [order])
+    expect((await getView(db, game, phones.France)).myOrders[0].orders).toEqual([{ kind: "move", unit: "par", to: { province: "bur" } }])
+  })
+
+  it("turns down orders that aren't the right shape, as a 400", async () => {
+    const { code, phones } = await sevenPlayerGame()
+    const draft = (orders: unknown) => saveDraft(db, code, phones.France, "FRA", orders)
+    await expectError(draft("x"), 400, /list/)
+    await expectError(draft([null]), 400)
+    await expectError(draft([{ kind: "move", unit: "par" }]), 400)
+    await expectError(draft([{ kind: "move", unit: "par", to: "bur" }]), 400)
+    await expectError(draft([{ kind: "move", unit: { province: "par" }, to: { province: "bur" } }]), 400)
+    await expectError(draft([{ kind: "move", unit: "par", to: { province: "bur", coast: "west" } }]), 400)
+    await expectError(draft([{ kind: "teleport", unit: "par" }]), 400)
+    await expectError(draft(Array.from({ length: 41 }, () => ({ kind: "hold", unit: "par" }))), 400, /Too many/)
+  })
+
+  it("only ticks steps the checklist has", async () => {
+    const { code, phones } = await sevenPlayerGame()
+    await saveDraft(db, code, phones.France, "FRA", [{ kind: "move", unit: "par", to: { province: "bur" } }])
+    for (const [i, n] of SEVEN.entries()) await submitOrders(db, code, phones[n], `r${i}`)
+    const { phaseId } = (await getView(db, code, phones.England)).checklist!
+    for (const index of [1, -1, 0.5, NaN, 1e9]) await expectError(tickChecklist(db, code, phones.England, phaseId, { index, done: true }), 400, /No such step/)
+    await expectError(tickChecklist(db, code, phones.England, NaN, { index: 0, done: true }), 404)
+    expect((await getView(db, code, phones.England)).checklist?.ticks).toEqual([])
+  })
+})

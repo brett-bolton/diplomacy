@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
+import { openPhase } from "./api"
 
 // Sandbox: the adjudicator inside a game. It starts from the game's
 // position with the player's own drafts, keeps its state across tabs, and never
@@ -47,7 +48,7 @@ test("a player tries orders in the sandbox without submitting anything", async (
     { lon: "ENG", kie: "GER" },
   )
   const draft = [{ kind: "move", unit: "nth", to: { province: "hel" } }]
-  expect((await page.request.put(`/api/games/${code}/orders`, { data: { power: "ENG", orders: draft } })).ok()).toBe(true)
+  expect((await page.request.put(`/api/games/${code}/orders`, { data: { phaseId: await openPhase(page.request, code), power: "ENG", orders: draft } })).ok()).toBe(true)
   await page.reload()
   const tab = (name: string) => page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name, exact: true })
 
@@ -127,8 +128,8 @@ test("the sandbox starts from the game's latest position, and follows it into th
     { kind: "move", unit: "eng", to: { province: "bel" } },
     { kind: "move", unit: "yor", to: { province: "wal" } },
   ]
-  expect((await page.request.put(`/api/games/${code}/orders`, { data: { power: "ENG", orders } })).ok()).toBe(true)
-  expect((await page.request.post(`/api/games/${code}/submit`, { data: { requestId: "spring" } })).ok()).toBe(true)
+  expect((await page.request.put(`/api/games/${code}/orders`, { data: { phaseId: await openPhase(page.request, code), power: "ENG", orders } })).ok()).toBe(true)
+  expect((await page.request.post(`/api/games/${code}/submit`, { data: { phaseId: await openPhase(page.request, code), requestId: "spring" } })).ok()).toBe(true)
 
   // Without a reload, the sandbox resets to the new position for Fall.
   await expect(page.getByRole("button", { name: "Adjudicate Sandbox Fall 1901" })).toBeVisible({ timeout: 10_000 })
