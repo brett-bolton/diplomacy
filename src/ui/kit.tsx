@@ -2,6 +2,7 @@
 
 // Small shared UI pieces, in the "Dispatch" look: paper, ink rules, an oxblood accent.
 
+import Link from "next/link"
 import type { ButtonHTMLAttributes, ReactNode } from "react"
 
 type Variant = "primary" | "secondary" | "ghost" | "danger"
@@ -26,6 +27,15 @@ export function Button({
 }
 
 /** The wax seal on the submit buttons. */
+/** "‹ Home" at the top of pages reached from the home page. Tall enough to tap on a phone. */
+export function HomeLink({ className = "" }: { className?: string }) {
+  return (
+    <Link href="/" className={`-ml-1 inline-flex min-h-11 items-center px-1 text-[15px] text-accent underline-offset-[3px] hover:underline ${className}`}>
+      ‹ Home
+    </Link>
+  )
+}
+
 export function SealIcon({ className = "h-5 w-5" }: { className?: string }) {
   return (
     <svg viewBox="0 0 30 30" className={className} aria-hidden>
