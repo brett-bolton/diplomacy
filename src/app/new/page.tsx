@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Card } from "@/ui/kit"
+import { Card, HomeLink } from "@/ui/kit"
 import { NewGameLobby } from "@/ui/NewGameLobby"
 import { NewGameNames } from "@/ui/NewGameNames"
 import { Segmented, inputCls } from "@/ui/NewGameParts"
@@ -63,7 +63,10 @@ export default function NewGame() {
 
   return (
     <main className="safe-top safe-bottom mx-auto w-full max-w-md flex-1 space-y-4 px-4 py-8 lg:max-w-5xl lg:px-6 lg:py-12">
-      <h1 className="font-display text-[30px] font-semibold leading-tight">New game</h1>
+      <div>
+        <HomeLink className="-mt-4" />
+        <h1 className="font-display text-[30px] font-semibold leading-tight">New game</h1>
+      </div>
       {mode === "names" ? <NewGameNames common={common} head={head} /> : <NewGameLobby common={common} head={head} />}
     </main>
   )
