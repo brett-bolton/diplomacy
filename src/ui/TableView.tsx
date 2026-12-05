@@ -277,7 +277,7 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
   const itemText = tv ? "text-[clamp(0.85rem,1vw,1.3rem)]" : "text-sm"
   const carousel = (
     <div className="flex min-w-0 flex-1 items-center gap-1.5">
-      <button className="h-9 w-9 shrink-0 rounded-sm border border-line-strong bg-surface font-display text-lg disabled:opacity-40" onClick={() => go(pos - 1)} disabled={pos === 0} aria-label="Earlier turn">
+      <button className="h-11 w-11 shrink-0 rounded-sm border border-line-strong bg-surface font-display text-lg disabled:opacity-40" onClick={() => go(pos - 1)} disabled={pos === 0} aria-label="Earlier turn">
         ‹
       </button>
       <div className="relative flex min-w-0 gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none]" role="group" aria-label="Turns">
@@ -289,10 +289,10 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
             }}
             onClick={() => select(i)}
             aria-pressed={selected === i}
-            aria-label={`${tr.when} ${KIND_LABEL[tr.kind]}`}
-            className={`shrink-0 rounded-sm border px-3 py-1 text-left leading-tight ${itemText} ${selected === i ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface hover:bg-surface-2"}`}
+            className={`min-h-11 shrink-0 rounded-sm border px-3 py-1 text-left leading-tight ${itemText} ${selected === i ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface hover:bg-surface-2"}`}
           >
-            <span className="block whitespace-nowrap font-semibold">{tr.when}</span>
+            {/* The button is named by its text, so the two lines need a space between them. */}
+            <span className="block whitespace-nowrap font-semibold">{tr.when}</span>{" "}
             <span className="block whitespace-nowrap opacity-75">{KIND_LABEL[tr.kind]}</span>
           </button>
         ))}
@@ -302,14 +302,13 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
           }}
           onClick={() => select(null)}
           aria-pressed={selected === null}
-          aria-label={`${current.when} ${current.kind}`}
-          className={`shrink-0 rounded-sm border border-dashed px-3 py-1 text-left italic leading-tight text-text-3 ${itemText} ${selected === null ? "border-accent bg-surface-2" : "border-line-strong"}`}
+          className={`min-h-11 shrink-0 rounded-sm border border-dashed px-3 py-1 text-left italic leading-tight text-text-3 ${itemText} ${selected === null ? "border-accent bg-surface-2" : "border-line-strong"}`}
         >
-          <span className="block whitespace-nowrap font-semibold">{current.when}</span>
+          <span className="block whitespace-nowrap font-semibold">{current.when}</span>{" "}
           <span className="block whitespace-nowrap">{current.kind}</span>
         </button>
       </div>
-      <button className="h-9 w-9 shrink-0 rounded-sm border border-line-strong bg-surface font-display text-lg disabled:opacity-40" onClick={() => go(pos + 1)} disabled={pos === count} aria-label="Later turn">
+      <button className="h-11 w-11 shrink-0 rounded-sm border border-line-strong bg-surface font-display text-lg disabled:opacity-40" onClick={() => go(pos + 1)} disabled={pos === count} aria-label="Later turn">
         ›
       </button>
     </div>
@@ -405,7 +404,8 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
           <div className="relative">
             <div className="border border-text bg-surface p-[3px]">
               <div className="overflow-hidden border border-[var(--map-line)]">
-                <Board units={map.units} owners={map.owners} dislodged={map.dislodged} orders={map.orders} labels="full" />
+                {/* Full names where there's room to read them: a laptop, or a phone once it's zoomed in. */}
+                <Board units={map.units} owners={map.owners} dislodged={map.dislodged} orders={map.orders} labels="auto" />
               </div>
             </div>
             {banner}
@@ -459,9 +459,10 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
         <section className="mt-auto space-y-[0.6em] border-t-2 border-text pt-[0.9em]">
           <div className="flex items-baseline justify-between gap-3">
             <h2 className={rubric}>Supply centres</h2>
-            <span className={`italic text-text-2 ${t.small}`}>18 to win</span>
+            <span className={`italic text-text-2 ${t.small}`}>{shown ? "as they stand now · " : ""}18 to win</span>
           </div>
-          <CenterCounts owners={map.owners} large />
+          {/* Always the standings now, like the heading above: not the earlier turn the map may be showing. */}
+          <CenterCounts owners={view.state.owners} large />
         </section>
       </aside>
     </main>

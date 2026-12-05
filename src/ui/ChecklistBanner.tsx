@@ -28,14 +28,14 @@ export function ChecklistBanner({ view, code, onChanged }: { view: GameView; cod
       </button>
       {open ? (
         <>
-          <ol className="mt-3 space-y-1.5">
+          <ol className="mt-3 space-y-0.5">
             {list.steps.map((s, i) => (
               <li key={i}>
-                <label className={`flex min-h-10 items-center gap-3 rounded-lg px-1 ${canTick ? "cursor-pointer" : ""}`}>
+                <label className={`flex min-h-11 items-center gap-3 rounded-lg px-1 ${canTick ? "cursor-pointer" : ""}`}>
                   {canTick ? (
                   <input
                     type="checkbox"
-                    className="h-5 w-5 accent-[var(--accent)]"
+                    className="h-6 w-6 shrink-0 accent-[var(--accent)]"
                     checked={isTicked(i)}
                     disabled={!canTick}
                     onChange={async (e) => {
@@ -49,7 +49,7 @@ export function ChecklistBanner({ view, code, onChanged }: { view: GameView; cod
                     }}
                   />
                   ) : (
-                    <span className="w-5 text-center text-text-3" aria-hidden>
+                    <span className="w-6 shrink-0 text-center text-text-3" aria-hidden>
                       {isTicked(i) ? "✓" : "•"}
                     </span>
                   )}

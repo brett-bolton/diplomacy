@@ -56,6 +56,7 @@ test("the TV shows who's still ordering, then reveals the turn on the map", asyn
   await expect(tv.getByText("Spring 1901 · Orders").filter({ visible: true })).toBeVisible()
   await expect(tv.getByText(`game ${code}`).filter({ visible: true })).toBeVisible()
   await expect(tv.getByText("Waiting on 2 of 2")).toBeVisible()
+  await expect(tv.getByText("as they stand now")).toHaveCount(0)
   // Fullscreen is offered wherever the browser allows it (not iPhone Safari).
   const canFullscreen = await tv.evaluate(() => !!document.fullscreenEnabled)
   await expect(tv.getByRole("button", { name: "Fullscreen" })).toHaveCount(canFullscreen ? 1 : 0)
@@ -81,19 +82,22 @@ test("the TV shows who's still ordering, then reveals the turn on the map", asyn
 
   // The turns carousel starts with just the turn in progress.
   const turns = tv.getByRole("group", { name: "Turns" })
-  await expect(turns.getByRole("button")).toHaveText(["Spring 1901in progress"])
+  await expect(turns.getByRole("button")).toHaveText(["Spring 1901 in progress"])
 
   // France locks in, the turn is adjudicated, and the TV shows its orders by itself.
   expect((await france.request.post(`/api/games/${code}/submit`, { data: { phaseId: await openPhase(france.request, code), requestId: "fra" } })).ok()).toBe(true)
   await expect(tv.getByRole("status")).toHaveText("Spring 1901 · the orders", { timeout: 10_000 })
-  await expect(turns.getByRole("button")).toHaveText(["Spring 1901orders", "Fall 1901in progress"])
+  await expect(turns.getByRole("button")).toHaveText(["Spring 1901 orders", "Fall 1901 in progress"])
   await expect(turns.getByRole("button", { name: "Spring 1901 orders" })).toHaveAttribute("aria-pressed", "true")
+  // The supply-centre count is always today's, and says so while an earlier turn is on the map.
+  await expect(tv.getByText("as they stand now · 18 to win").filter({ visible: true })).toBeVisible()
 
   // The turn in progress (greyed out) is the live board.
   await turns.getByRole("button", { name: "Fall 1901 in progress" }).click()
   await expect(tv.getByRole("status")).toHaveCount(0)
   await expect(tv.getByText("Fall 1901 · Orders").filter({ visible: true })).toBeVisible()
   await expect(tv.getByText("Waiting on 2 of 2")).toBeVisible()
+  await expect(tv.getByText("as they stand now")).toHaveCount(0)
 
   // Any past turn can be picked again, by tapping it or with the arrow keys.
   await tv.keyboard.press("ArrowLeft")
@@ -116,7 +120,12 @@ test("spectators get the same view on their Board tab", async ({ page, browser }
   await expect(spectator.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "Board", exact: true })).toHaveAttribute("aria-current", "page")
   await expect(spectator.getByText("Waiting on 2 of 2")).toBeVisible()
   await expect(spectator.getByLabel(/^Supply centers: Austria 0, England 1, France 1/)).toBeVisible()
-  // The same full-name map as the TV.
-  await expect(spectator.locator('svg[aria-label="Game board"] text', { hasText: "(Nth)" })).toHaveText("North Sea(Nth)")
+  // A phone opens the map with shorthand labels, the largest that fit. Zoomed in, it names every territory like the TV.
+  const map = spectator.locator('svg[aria-label="Game board"]')
+  await expect(map.locator("text", { hasText: /^Nth$/ })).toHaveCount(1)
+  await expect(map.locator("text", { hasText: "(Nth)" })).toHaveCount(0)
+  await spectator.getByRole("button", { name: "Zoom in" }).click()
+  await spectator.getByRole("button", { name: "Zoom in" }).click()
+  await expect(map.locator("text", { hasText: "(Nth)" })).toHaveText("North Sea(Nth)")
   await ctx.close()
 })

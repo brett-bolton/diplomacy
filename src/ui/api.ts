@@ -42,6 +42,7 @@ export const api = {
   submit: (code: string, phaseId: number, requestId: string) => call<{ adjudicated: boolean }>("POST", `${g(code)}/submit`, { phaseId, requestId }),
   setTimer: (code: string, minutes: number) => call("POST", `${g(code)}/timer`, { action: "set", minutes }),
   extendTimer: (code: string) => call("POST", `${g(code)}/timer`, { action: "extend" }),
+  cancelTimer: (code: string) => call("POST", `${g(code)}/timer`, { action: "cancel" }),
   joinLink: (code: string, participantId: string, reset: boolean) =>
     call<{ url: string }>("POST", `${g(code)}/participants/${participantId}/link`, { reset }),
   history: (code: string) => call<HistoryEntry[]>("GET", `${g(code)}/history`),
@@ -49,4 +50,8 @@ export const api = {
   synced: (code: string, phaseId: number) => call("POST", `${g(code)}/checklist`, { phaseId, synced: true }),
   draw: (code: string) => call("POST", `${g(code)}/draw`),
   setPhysicalBoard: (code: string, on: boolean) => call("POST", `${g(code)}/settings`, { physicalBoard: on }),
+  setPrivate: (code: string, isPrivate: boolean) => call("POST", `${g(code)}/settings`, { private: isPrivate }),
+  /** A one-time link that gives the device that opens it control of the game's setup. */
+  manageLink: (code: string) => call<{ url: string }>("POST", `${g(code)}/manage`, {}),
+  openManageLink: (code: string, token: string) => call("PUT", `${g(code)}/manage`, { token }),
 }

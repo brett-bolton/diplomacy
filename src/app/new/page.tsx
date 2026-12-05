@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { LISTED_HINT, PRIVATE_HINT } from "@/ui/BoardSetting"
 import { Card, HomeLink } from "@/ui/kit"
 import { NewGameLobby } from "@/ui/NewGameLobby"
 import { NewGameNames } from "@/ui/NewGameNames"
@@ -34,10 +35,7 @@ export default function NewGame() {
           onChange={setIsPrivate}
         />
         <p className="text-xs text-text-3">
-          {isPrivate
-            ? "Left out of the games list on the home page. Only people with the game code or a link can open it."
-            : "Shown in the games list on the home page, where anyone can open it to watch."}{" "}
-          <span className="font-medium text-text-2">You can&apos;t change this after the game is created.</span>
+          {isPrivate ? PRIVATE_HINT : LISTED_HINT} You can change this later in the game&apos;s setup.
         </p>
       </Card>
 
