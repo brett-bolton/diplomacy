@@ -34,6 +34,7 @@ import {
 } from "./games"
 import * as schema from "./schema"
 import { setNowForTests } from "./tokens"
+import { explainMovement } from "@/engine/adjudicate/explain"
 
 let db: Db
 
@@ -436,6 +437,8 @@ describe("orders and privacy", () => {
     expect(spring.trigger).toBe("all_submitted")
     expect(spring.orders.find((o) => o.power === "FRA")?.orders).toEqual([{ kind: "move", unit: "par", to: { province: "bur" } }])
     expect(spring.record?.explanations?.par.verdict).toBe("Succeeds")
+    // History writes each explanation again from the saved result, so the result has to come back from the database whole.
+    expect(Object.fromEntries(explainMovement(spring.record!.movement!))).toEqual(spring.record!.explanations)
   })
 
   it("lets one confirmation lock all of a player's powers (3-player game)", async () => {

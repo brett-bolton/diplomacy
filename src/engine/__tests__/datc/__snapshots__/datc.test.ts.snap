@@ -8,7 +8,7 @@ exports[`DATC v3.0 > 6.A.1 Moving to an area that is not a neighbour 1`] = `
 
 exports[`DATC v3.0 > 6.A.2 Move army to sea 1`] = `
 [
-  "A Lvp - Iri: Illegal: treated as a hold. This order can't be carried out: armies can't enter sea spaces. The unit holds instead.",
+  "A Lvp - Iri: Illegal: treated as a hold. This order can't be carried out: armies can't enter sea provinces. The unit holds instead.",
 ]
 `;
 
@@ -496,7 +496,7 @@ exports[`DATC v3.0 > 6.D.23 Impossible coast move cannot be supported 1`] = `
 
 exports[`DATC v3.0 > 6.D.24 Impossible army move cannot be supported 1`] = `
 [
-  "A Mar - Lyo: Illegal: treated as a hold. This order can't be carried out: armies can't enter sea spaces. The unit holds instead.",
+  "A Mar - Lyo: Illegal: treated as a hold. This order can't be carried out: armies can't enter sea provinces. The unit holds instead.",
   "F Spa/sc S A Mar - Lyo: No effect. A Mar wasn't ordered to move to Lyo, so the support didn't apply.",
   "F Lyo H: Holds, but dislodged. Dislodged by F Wes.",
   "F Tys S F Wes - Lyo: Support given. The support was not cut and counts.",
@@ -768,7 +768,7 @@ exports[`DATC v3.0 > 6.F.1 No convoy in coastal areas 1`] = `
 [
   "A Gre - Sev: Illegal: treated as a hold. This order can't be carried out: there's no possible convoy route. The unit holds instead.",
   "F Aeg C A Gre - Sev: Illegal: treated as a hold. This order can't be carried out: this fleet can't be part of a convoy between those provinces. The unit holds instead.",
-  "F Con C A Gre - Sev: Illegal: treated as a hold. This order can't be carried out: only fleets in sea spaces can convoy. The unit holds instead.",
+  "F Con C A Gre - Sev: Illegal: treated as a hold. This order can't be carried out: only fleets in sea provinces can convoy. The unit holds instead.",
   "F Bla C A Gre - Sev: Illegal: treated as a hold. This order can't be carried out: this fleet can't be part of a convoy between those provinces. The unit holds instead.",
 ]
 `;
