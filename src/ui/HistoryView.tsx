@@ -40,6 +40,8 @@ export function HistoryView({ view, code }: { view: GameView; code: string }) {
   const over = view.game.status === "finished"
   const entry = index !== null ? entries[index] : undefined
   const after = index !== null ? entries[index + 1]?.state : undefined
+  // A game that ran out of time ends on a phase nobody played: it is the final position, and its name would only mislead.
+  const unplayed = over && !!entry && !entry.record && view.game.result?.kind === "timeLimit"
 
   if (error) return <Card className="p-4 text-danger lg:mx-auto lg:max-w-3xl">{error}</Card>
   if (!history)
@@ -60,9 +62,15 @@ export function HistoryView({ view, code }: { view: GameView; code: string }) {
               ‹ Prev
             </Button>
             <div className="min-w-0 text-center">
-              <p className="truncate font-semibold">{entry.imported && entry.seq === 0 ? `Imported position · ${entry.label}` : entry.label}</p>
+              <p className="truncate font-semibold">{unplayed ? "Final position" : entry.imported && entry.seq === 0 ? `Imported position · ${entry.label}` : entry.label}</p>
               <p className="text-xs text-text-2">
-                {entry.record ? TRIGGER_LABEL[entry.trigger ?? ""] ?? "All orders in" : over ? "Final position" : "Current phase"}
+                {entry.record
+                  ? TRIGGER_LABEL[entry.record.outOfTime ? "time_limit" : entry.trigger ?? ""] ?? "All orders in"
+                  : unplayed
+                    ? "Game over"
+                    : over
+                      ? "Final position"
+                      : "Current phase"}
               </p>
             </div>
             <Button variant="secondary" disabled={index === entries.length - 1} onClick={() => setIndex((i) => Math.min(entries.length - 1, (i ?? 0) + 1))} aria-label="Next phase">
@@ -105,7 +113,13 @@ export function HistoryView({ view, code }: { view: GameView; code: string }) {
       {entry.record ? (
         <Results record={entry.record} units={entry.state.units} year={entry.state.year} />
       ) : (
-        <Card className="p-4 text-sm text-text-2">{over ? "The game ended here. This phase was never played." : "Orders for this phase are hidden until everyone has submitted."}</Card>
+        <Card className="p-4 text-sm text-text-2">
+          {unplayed
+            ? "The game ended on this position when its time limit ran out."
+            : over
+              ? "The game ended here. This phase was never played."
+              : "Orders for this phase are hidden until everyone has submitted."}
+        </Card>
       )}
     </MapLayout>
   )
@@ -186,7 +200,7 @@ export function Results({ record, units, year }: { record: NonNullable<HistoryEn
           ? "Retreated."
           : {
               ordered: "Disbanded as ordered.",
-              "no-order": "No retreat was ordered, so the unit was disbanded.",
+              "no-order": r.outOfTime ? "The game's time limit ran out before a retreat could be ordered, so the unit was disbanded." : "No retreat was ordered, so the unit was disbanded.",
               illegal: "The retreat wasn't allowed, so the unit was disbanded.",
               "no-options": "It had nowhere to retreat, so it was disbanded.",
               bounced: "Another unit retreated to the same place, so both were disbanded.",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { u } from "./map/standard"
-import { customGame, newGame, resolvePhase } from "./phase"
+import { customGame, newGame, resolveLastPhase, resolvePhase } from "./phase"
 import { turnSummary } from "./summary"
 
 describe("last-turn summary", () => {
@@ -52,6 +52,18 @@ describe("last-turn summary", () => {
     g = resolvePhase(g, new Map()).state
     const winter = resolvePhase(g, new Map()).records
     expect(turnSummary(winter).items).toEqual([{ power: "RUS", kind: "remove", text: "Removed F Bot (civil disorder)" }])
+  })
+
+  it("says a unit had no time to retreat when the game's time limit closed its Fall", () => {
+    const g = customGame(7, { year: 1901, season: "fall", units: [u("GER", "A", "pru"), u("GER", "A", "sil"), u("RUS", "A", "war")], owners: newGame(7).owners })
+    const last = resolveLastPhase(g, new Map([["GER", [{ kind: "move", unit: "pru", to: { province: "war" } }, { kind: "support-move", unit: "sil", from: "pru", to: "war" }]]]))
+    const s = turnSummary(last.records)
+    expect(s.items).toEqual([
+      { power: "GER", kind: "move", text: "A Pru → War" },
+      { power: "RUS", kind: "dislodged", text: "A War dislodged by A Pru" },
+      { power: "RUS", kind: "disband", text: "A War disbanded (no time left to retreat)" },
+    ])
+    expect(s.captured).toEqual([{ province: "war", from: "RUS", to: "GER" }])
   })
 
   it("is empty when every unit held", () => {

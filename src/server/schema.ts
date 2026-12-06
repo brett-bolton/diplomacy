@@ -37,7 +37,7 @@ export const games = pgTable(
     /** Hash of the one-time manage link that is out, if any (null once opened). */
     creatorLinkHash: text("creator_link_hash"),
     currentPhaseId: integer("current_phase_id"),
-    /** { kind: "victory", seat, powers } | { kind: "draw" } | { kind: "timeLimit", scope, centers, winners } */
+    /** { kind: "victory", seat, powers } | { kind: "draw" } | { kind: "timeLimit", scope, centers, winners, year } */
     result: jsonb("result"),
     /** Optional limit on the whole game, in minutes. Chosen when the game is created and never changed. Null: no limit. */
     timeLimitMinutes: integer("time_limit_minutes"),

@@ -9,6 +9,9 @@ import { test } from "./fixtures"
 const CLOCK = /^Game ends in \d+:\d\d(:\d\d)?$/
 
 test("a game with a time limit counts down everywhere, then ends with the leader as the winner", async ({ openContext }, info) => {
+  // The limit is real clock time. 2 minutes, not 1: opening four pages and reading the countdown on each
+  // must fit inside it, with room for a cold compile.
+  test.setTimeout(300_000)
   const device = info.project.use
   const creator = await (await openContext(device)).newPage()
   const name = `Limit ${Date.now()}`
@@ -32,7 +35,7 @@ test("a game with a time limit counts down everywhere, then ends with the leader
   const needed = creator.getByText("Enter the time limit in whole minutes, from 1 to 1440.")
   await expect(needed).toHaveCount(2)
   await expect(creator.getByLabel("Minutes")).toBeFocused()
-  await creator.getByLabel("Minutes").fill("1")
+  await creator.getByLabel("Minutes").fill("2")
   await expect(needed).toHaveCount(0)
   await creator.getByRole("button", { name: "Create game" }).click()
   await expect(creator).toHaveURL(/\/g\/[A-Z0-9]{6}\/admin$/)
@@ -40,8 +43,8 @@ test("a game with a time limit counts down everywhere, then ends with the leader
 
   // Setup shows the clock, already running.
   const limitCard = creator.locator("div", { has: creator.getByRole("heading", { name: "Game time limit" }) }).last()
-  await expect(limitCard.getByText(/^0:\d\d$/)).toBeVisible()
-  await expect(limitCard.getByText("Set to 1 minute when the game was created.", { exact: false })).toBeVisible()
+  await expect(limitCard.getByText(/^[12]:\d\d$/)).toBeVisible()
+  await expect(limitCard.getByText("Set to 2 minutes when the game was created.", { exact: false })).toBeVisible()
 
   // Ann (England, France and Russia) joins on her phone; a TV and a spectator watch.
   await creator.getByRole("button", { name: "Invite Ann" }).click()
@@ -63,14 +66,19 @@ test("a game with a time limit counts down everywhere, then ends with the leader
   await expect(ann.getByRole("heading", { name: "Game time limit" })).toBeVisible()
   await expect(ann.getByText("whoever holds the most supply centers wins", { exact: false })).toBeVisible()
 
+  const spring = await openPhase(ann.request, code)
+
   // Time runs out: the open phase is adjudicated and the game is over. England,
   // France and Russia start with 10 supply centers to Austria, Germany and Turkey's 9.
   const title = "Time's up: Ann wins"
   const detail = "England, France and Russia together held the most supply centers when the time limit ran out: 10."
-  await expect(ann.getByText(title)).toBeVisible({ timeout: 90_000 })
+  await expect(ann.getByText(title)).toBeVisible({ timeout: 150_000 })
   await expect(ann.getByText(detail)).toBeVisible()
   await expect(ann.getByText("Game over")).toBeVisible()
   await expect(ann.getByText(CLOCK)).toHaveCount(0)
+  // The Fall that was never played is named nowhere, the browser tab included.
+  await expect(ann).toHaveTitle(`Game over · ${name}`)
+  await expect(ann.getByText(/Fall 1914/)).toHaveCount(0)
   await expect(spectator.getByText(title)).toBeVisible({ timeout: 15_000 })
   await expect(spectator.getByText(detail)).toBeVisible()
   await expect(tv.getByText(title)).toBeVisible({ timeout: 15_000 })
@@ -79,17 +87,21 @@ test("a game with a time limit counts down everywhere, then ends with the leader
   await expect(tv.getByText(CLOCK)).toHaveCount(0)
 
   // The game master's tab and History say what happened.
-  await expect(ann.getByText("This game had a time limit of 1 minute.")).toBeVisible()
+  await expect(ann.getByText("This game had a time limit of 2 minutes.")).toBeVisible()
   await ann.getByRole("button", { name: "History", exact: true }).click()
   await expect(ann.getByText("Game time limit ran out")).toBeVisible()
+  await expect(ann.getByText("Spring 1914 · Orders")).toBeVisible()
   await ann.getByRole("button", { name: "Next phase" }).click()
   await expect(ann.getByText("Final position")).toBeVisible()
-  await expect(ann.getByText("The game ended here. This phase was never played.")).toBeVisible()
+  await expect(ann.getByText("The game ended on this position when its time limit ran out.")).toBeVisible()
+  await expect(ann.getByText(/Fall 1914/)).toHaveCount(0)
 
-  // Orders are closed for good.
-  const late = await ann.request.post(`/api/games/${code}/submit`, { data: { phaseId: await openPhase(ann.request, code), requestId: "late" } })
-  expect(late.status()).toBe(409)
-  expect((await late.json()).error).toBe("The game is over.")
+  // Orders are closed for good, whether a phone names the phase the limit closed or the one after it.
+  for (const phaseId of [spring, await openPhase(ann.request, code)]) {
+    const late = await ann.request.post(`/api/games/${code}/submit`, { data: { phaseId, requestId: `late-${phaseId}` } })
+    expect(late.status()).toBe(409)
+    expect((await late.json()).error).toBe("The game is over.")
+  }
 
   // The home page lists it as finished, with how it ended.
   await creator.goto("/")

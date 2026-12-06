@@ -42,7 +42,8 @@ function GamePage() {
   const current: Tab = tab && tabs.some((t) => t.id === tab) ? tab : isPlayer ? "orders" : isGm ? "gm" : "board"
 
   useEffect(() => {
-    if (view) document.title = `${view.phase.label} · ${view.game.name}`
+    // Once the game is over, the phase it stopped at is not what the page is about (and may never have been played).
+    if (view) document.title = `${view.game.status === "finished" ? "Game over" : view.phase.label} · ${view.game.name}`
     else if (anyView) document.title = `Lobby · ${anyView.game.name}`
   }, [view, anyView])
 

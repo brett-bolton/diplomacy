@@ -35,6 +35,8 @@ import {
 import * as schema from "./schema"
 import { setNowForTests } from "./tokens"
 import { explainMovement } from "@/engine/adjudicate/explain"
+import { newGame } from "@/engine/phase"
+import type { Power } from "@/engine/types"
 
 let db: Db
 
@@ -783,7 +785,7 @@ describe("game time limit", () => {
     const over = await getView(db, code, ann)
     expect(over.game.status).toBe("finished")
     // England + France + Russia hold 10 centers to 9: the 2-player game counts per player.
-    expect(over.game.result).toEqual({ kind: "timeLimit", scope: "player", centers: 10, winners: [{ seat: 0, powers: ["ENG", "FRA", "RUS"] }] })
+    expect(over.game.result).toEqual({ kind: "timeLimit", scope: "player", centers: 10, year: 1914, winners: [{ seat: 0, powers: ["ENG", "FRA", "RUS"] }] })
   })
 
   it("doesn't touch the game or its phase timer before it runs out", async () => {
@@ -816,7 +818,7 @@ describe("game time limit", () => {
     const v = await getView(db, code, phones.England)
     expect(v.game.status).toBe("finished")
     // The Fall was adjudicated, so its captures count: France has 5 centers to Russia's 4.
-    expect(v.game.result).toEqual({ kind: "timeLimit", scope: "power", centers: 5, winners: [{ seat: 2, powers: ["FRA"] }] })
+    expect(v.game.result).toEqual({ kind: "timeLimit", scope: "power", centers: 5, year: 1901, winners: [{ seat: 2, powers: ["FRA"] }] })
     // Everyone is looking at the final position: the Winter that was never played.
     expect(v.phase.label).toBe("Winter 1901 · Builds")
     expect(v.powers.find((p) => p.power === "FRA")!.supplyCenters).toBe(5)
@@ -849,6 +851,7 @@ describe("game time limit", () => {
       kind: "timeLimit",
       scope: "power",
       centers: 4,
+      year: 1901,
       winners: [
         { seat: 2, powers: ["FRA"] },
         { seat: 5, powers: ["RUS"] },
@@ -865,7 +868,7 @@ describe("game time limit", () => {
     // France is in Spain, but it changes hands only after Fall: Russia's 4 wins.
     expect(v.state.units.some((u) => u.power === "FRA" && u.location.province === "spa")).toBe(true)
     expect(v.phase.label).toBe("Fall 1901 · Orders")
-    expect(v.game.result).toEqual({ kind: "timeLimit", scope: "power", centers: 4, winners: [{ seat: 5, powers: ["RUS"] }] })
+    expect(v.game.result).toEqual({ kind: "timeLimit", scope: "power", centers: 4, year: 1901, winners: [{ seat: 5, powers: ["RUS"] }] })
   })
 
   it("tells the player whose order arrives too late that the game is over", async () => {
@@ -891,6 +894,97 @@ describe("game time limit", () => {
       await expectError(late(g.code, g.phones), 409, /time limit ran out/)
       expect((await getView(db, g.code, {})).game.result).toMatchObject({ kind: "timeLimit" })
     }
+  })
+
+  it("says the game is over, not to order again, to a phone still on the phase the limit closed", async () => {
+    const { code, phones } = await sevenPlayerGame({ timeLimitMinutes: 10 })
+    const stale = (await getView(db, code, phones.France)).phase.id
+    tick(10 * MIN)
+    // Someone else's phone ends the game. France's phone has not refreshed, and still names Spring 1901.
+    expect((await getView(db, code, phones.England)).game.status).toBe("finished")
+    await expectError(saveDraft(db, code, phones.France, "FRA", [move("par", "bur")], stale), 409, /^The game is over\.$/)
+    await expectError(submitOrders(db, code, phones.France, "late", stale), 409, /^The game is over\.$/)
+  })
+
+  it("a Fall that dislodges a unit is finished too: nobody retreats, and the centers it won count", async () => {
+    // Fall 1901, everyone on their home centers. France can walk into Belgium; Germany can take Warsaw from Russia.
+    const army = (power: Power, province: string) => ({ power, type: "A" as const, location: { province } })
+    const { code, creatorToken } = await createGame(db, {
+      name: "Dislodged",
+      playerCount: 7,
+      participants: sevenSeats,
+      timeLimitMinutes: 60,
+      custom: { year: 1901, season: "fall", units: [army("FRA", "pic"), army("GER", "pru"), army("GER", "sil"), army("RUS", "war")], owners: newGame(7).owners },
+    })
+    const creator = { creatorToken }
+    const start = await getView(db, code, creator)
+    const phone = async (name: string) => {
+      const token = await issueJoinToken(db, code, creator, start.participants.find((p) => p.name === name)!.id, false)
+      return { deviceToken: (await joinGame(db, code, token)).deviceToken }
+    }
+    const [france, germany, russia] = [await phone("France"), await phone("Germany"), await phone("Russia")]
+    await saveDraft(db, code, france, "FRA", [move("pic", "bel")])
+    await submitOrders(db, code, france, "f")
+    await saveDraft(db, code, germany, "GER", [move("pru", "war"), { kind: "support-move", unit: "sil", from: "pru", to: "war" }])
+    await submitOrders(db, code, germany, "g")
+    tick(60 * MIN)
+
+    const v = await getView(db, code, russia)
+    expect(v.game.status).toBe("finished")
+    // Belgium is France's and Warsaw is Germany's: 4 each, and Russia is down to 3.
+    expect(v.game.result).toEqual({
+      kind: "timeLimit",
+      scope: "power",
+      centers: 4,
+      year: 1901,
+      winners: [
+        { seat: 2, powers: ["FRA"] },
+        { seat: 3, powers: ["GER"] },
+      ],
+    })
+    // The final position agrees with the count: nothing is left dislodged, and the centers have changed hands.
+    expect(v.phase.label).toBe("Winter 1901 · Builds")
+    expect(v.state.dislodged).toEqual([])
+    expect(v.state.units.some((u) => u.power === "RUS")).toBe(false)
+    expect(v.state.owners).toMatchObject({ bel: "FRA", war: "GER" })
+    expect(Object.fromEntries(v.powers.map((p) => [p.power, p.supplyCenters]))).toMatchObject({ FRA: 4, GER: 4, RUS: 3 })
+
+    // History says so too: the retreats nobody had time for are on record, as part of the last turn.
+    const hist = await getHistory(db, code, russia)
+    expect(hist.map((h) => [h.label, h.trigger])).toEqual([
+      ["Fall 1901 · Orders", "time_limit"],
+      ["Fall 1901 · Retreats", "auto"],
+      ["Winter 1901 · Builds", null],
+    ])
+    expect(hist[1].record).toMatchObject({
+      outOfTime: true,
+      retreats: [{ unit: { power: "RUS", location: { province: "war" } }, result: { kind: "disbanded", reason: "no-order" } }],
+    })
+    expect(hist[1].record!.captured).toEqual(expect.arrayContaining([expect.objectContaining({ province: "bel", to: "FRA" }), expect.objectContaining({ province: "war", from: "RUS", to: "GER" })]))
+    // So does the board checklist for the last turn.
+    expect(v.checklist!.steps.map((x) => x.text)).toEqual(
+      expect.arrayContaining(["Remove Russia's A War (disbanded)", "Place a German marker on War", "Place a French marker on Bel"]),
+    )
+    await expectError(submitOrders(db, code, russia, "late"), 409, /game is over/)
+  })
+
+  it("the games list ends a game that ran out of time, though nobody has opened it, and gives the last year played", async () => {
+    const { code, phones } = await sevenPlayerGame({ timeLimitMinutes: 45 })
+    const untimed = await sevenPlayerGame()
+    for (const name of SEVEN) await submitOrders(db, code, phones[name], `s-${name}`)
+    tick(44 * MIN)
+    expect((await listGames(db)).find((g) => g.code === code)).toMatchObject({ status: "active", phase: "Fall 1901 · Orders", year: 1901 })
+    tick(MIN)
+    // Nobody ordered anything in Fall 1901, so the phase never played is Spring 1902. The game is still listed under 1901.
+    const listed = await listGames(db)
+    expect(listed.find((g) => g.code === code)).toMatchObject({ status: "finished", year: 1901, result: { kind: "timeLimit", year: 1901, centers: 4 } })
+    expect((await getView(db, code, {})).phase.label).toBe("Spring 1902 · Orders")
+    expect(listed.find((g) => g.code === untimed.code)).toMatchObject({ status: "active", year: 1901 })
+    // A private game is not listed, so the list leaves it for whoever opens it.
+    const hidden = await createGame(db, { name: "Hidden", playerCount: 7, participants: sevenSeats, private: true, timeLimitMinutes: 5 })
+    tick(5 * MIN)
+    expect((await listGames(db)).some((g) => g.code === hidden.code)).toBe(false)
+    expect((await getView(db, hidden.code, {})).game.status).toBe("finished")
   })
 
   it("a draw can't be recorded once time has run out, even if nobody has looked since", async () => {

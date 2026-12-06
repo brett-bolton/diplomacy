@@ -27,7 +27,7 @@ describe("outcome", () => {
   })
 
   it("names the one winner on the time limit, with their count", () => {
-    expect(outcome({ kind: "timeLimit", scope: "power", centers: 9, winners: [{ seat: 2, powers: ["FRA"] }] }, people)).toEqual({
+    expect(outcome({ kind: "timeLimit", year: 1903, scope: "power", centers: 9, winners: [{ seat: 2, powers: ["FRA"] }] }, people)).toEqual({
       title: "Time's up: Cleo wins",
       detail: "France held the most supply centers when the time limit ran out: 9.",
     })
@@ -38,6 +38,7 @@ describe("outcome", () => {
       outcome(
         {
           kind: "timeLimit",
+          year: 1903,
           scope: "power",
           centers: 7,
           winners: [
@@ -51,6 +52,7 @@ describe("outcome", () => {
     const three = outcome(
       {
         kind: "timeLimit",
+          year: 1903,
         scope: "power",
         centers: 1,
         winners: [
@@ -66,14 +68,14 @@ describe("outcome", () => {
   })
 
   it("is one winner when two of a player's own powers tie", () => {
-    expect(outcome({ kind: "timeLimit", scope: "power", centers: 6, winners: [{ seat: 1, powers: ["AUS", "FRA"] }] }, people)).toEqual({
+    expect(outcome({ kind: "timeLimit", year: 1903, scope: "power", centers: 6, winners: [{ seat: 1, powers: ["AUS", "FRA"] }] }, people)).toEqual({
       title: "Time's up: Ben wins",
       detail: "Austria and France each held 6 supply centers, the most when the time limit ran out.",
     })
   })
 
   it("counts a player's powers together in the 2-player game", () => {
-    expect(outcome({ kind: "timeLimit", scope: "player", centers: 13, winners: [{ seat: 0, powers: ["ENG", "FRA", "RUS"] }] }, people)).toEqual({
+    expect(outcome({ kind: "timeLimit", year: 1903, scope: "player", centers: 13, winners: [{ seat: 0, powers: ["ENG", "FRA", "RUS"] }] }, people)).toEqual({
       title: "Time's up: Anna wins",
       detail: "England, France and Russia together held the most supply centers when the time limit ran out: 13.",
     })
@@ -81,6 +83,7 @@ describe("outcome", () => {
       outcome(
         {
           kind: "timeLimit",
+          year: 1903,
           scope: "player",
           centers: 11,
           winners: [
@@ -99,10 +102,11 @@ describe("outcomeBrief", () => {
     expect(outcomeBrief(null)).toBe("Over")
     expect(outcomeBrief({ kind: "draw" })).toBe("Draw")
     expect(outcomeBrief({ kind: "victory", seat: 0, powers: ["ENG", "FRA", "RUS"] })).toBe("England + France + Russia won")
-    expect(outcomeBrief({ kind: "timeLimit", scope: "power", centers: 9, winners: [{ seat: 2, powers: ["FRA"] }] })).toBe("France won at the time limit")
+    expect(outcomeBrief({ kind: "timeLimit", year: 1903, scope: "power", centers: 9, winners: [{ seat: 2, powers: ["FRA"] }] })).toBe("France won at the time limit")
     expect(
       outcomeBrief({
         kind: "timeLimit",
+          year: 1903,
         scope: "power",
         centers: 7,
         winners: [

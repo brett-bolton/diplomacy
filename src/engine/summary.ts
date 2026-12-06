@@ -60,7 +60,7 @@ export function turnSummary(records: StoredRecord[]): TurnSummary {
       items.push(
         rr.result.kind === "retreated"
           ? { power: rr.unit.power, kind: "retreat", text: `${label(rr.unit)} retreated → ${locLabel(rr.result.to)}` }
-          : { power: rr.unit.power, kind: "disband", text: `${label(rr.unit)} disbanded${RETREAT_FAILED[rr.result.reason] ?? ""}` },
+          : { power: rr.unit.power, kind: "disband", text: `${label(rr.unit)} disbanded${r.outOfTime ? " (no time left to retreat)" : RETREAT_FAILED[rr.result.reason] ?? ""}` },
       )
     }
     if (r.adjustments) {

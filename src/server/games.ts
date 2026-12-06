@@ -4,7 +4,7 @@
 // runs in one transaction that locks the current phase row (SELECT … FOR UPDATE),
 // so the last submit or the timer expiry adjudicates exactly once.
 
-import { and, asc, desc, eq } from "drizzle-orm"
+import { and, asc, desc, eq, lte } from "drizzle-orm"
 import { adjustmentDelta, supplyCenterCounts } from "@/engine/adjudicate/adjust"
 import { checklist, type ChecklistStep } from "@/engine/checklist"
 import { checkCustomPosition, type CustomPosition } from "@/engine/custom"
@@ -19,9 +19,9 @@ import {
   newGame,
   phaseLabel,
   powersToOrder,
+  resolveLastPhase,
   resolvePhase,
   seatPowers,
-  timeLimitResult,
   unplayedPowers,
   type GameResult,
   type GameState,
@@ -44,6 +44,7 @@ export class GameError extends Error {
 
 const TIMES_UP = "Time's up: orders are closed."
 const GAME_TIMES_UP = "The game's time limit ran out: the game is over."
+const GAME_OVER = "The game is over."
 
 const fail = (status: number, message: string): never => {
   throw new GameError(status, message)
@@ -782,6 +783,7 @@ export interface GameListing {
   playerCount: number
   /** The current phase, e.g. "Fall 1903 · Orders"; for a finished game, the one it ended in. */
   phase: string | null
+  /** The year the game has reached; for a finished game, the year of the last phase played. */
   year: number | null
   result: GameResult | null
 }
@@ -794,6 +796,21 @@ export interface GameListing {
  * every visit.
  */
 export async function listGames(db: Db, limit = 50): Promise<GameListing[]> {
+  // A game whose time limit has run out ended then. End it now, so it isn't listed as in progress until someone opens it.
+  const outOfTime = await db
+    .select({ code: games.code })
+    .from(games)
+    .where(and(eq(games.status, "active"), eq(games.isPrivate, false), lte(games.endsAt, now())))
+  for (const { code } of outOfTime) {
+    try {
+      await db.transaction(async (tx) => {
+        await expireIfDue(tx, await loadGame(tx, code))
+      })
+    } catch (e) {
+      // One game that can't be ended must not take the list down for everyone. Opening that game shows the error.
+      console.error(`Could not end game ${code} on its time limit`, e)
+    }
+  }
   const section = (status: "active" | "finished") =>
     db
       .select({
@@ -811,17 +828,19 @@ export async function listGames(db: Db, limit = 50): Promise<GameListing[]> {
       .orderBy(desc(games.createdAt))
       .limit(limit)
       .then((rows) =>
-        rows.map(
-          (r): GameListing => ({
+        rows.map((r): GameListing => {
+          const result = (r.result as GameResult) ?? null
+          return {
             code: r.code,
             name: r.name,
             status,
             playerCount: r.playerCount ?? 0,
             phase: r.year !== null && r.season && r.phase ? phaseLabel({ year: r.year, season: r.season, phase: r.phase }) : null,
-            year: r.year,
-            result: (r.result as GameResult) ?? null,
-          }),
-        ),
+            // Out of time: the current phase is one that was never played, and can be in the year after the last one that was.
+            year: result?.kind === "timeLimit" ? result.year : r.year,
+            result,
+          }
+        }),
       )
   const [active, finished] = await Promise.all([section("active"), section("finished")])
   return [...active, ...finished]
@@ -984,6 +1003,8 @@ export async function saveDraft(db: Db, code: string, creds: Credentials, power:
     const expired = await expireIfDue(tx, game)
     if (expired) fail(409, expired === "game" ? GAME_TIMES_UP : TIMES_UP)
     const me = await identify(tx, game, creds)
+    // Before the phase check: a phone that hasn't caught up with the end of the game still names the last phase it saw.
+    if (game.status !== "active") fail(409, GAME_OVER)
     const phase = await lockCurrentPhase(tx, game)
     assertPhase(phase, phaseId)
     const state = phase.state as GameState
@@ -1017,10 +1038,11 @@ export async function submitOrders(db: Db, code: string, creds: Credentials, req
     const me = await identify(tx, game, creds)
     if (phaseId !== undefined && phaseId !== game.currentPhaseId && (await submittedWith(tx, game, me, phaseId, requestId))) return { adjudicated: true }
     if (expired) fail(409, expired === "game" ? GAME_TIMES_UP : TIMES_UP)
+    // Before the phase check: a phone that hasn't caught up with the end of the game still names the last phase it saw.
+    if (game.status !== "active") fail(409, GAME_OVER)
     const phase = await lockCurrentPhase(tx, game)
     assertPhase(phase, phaseId)
     const state = phase.state as GameState
-    if (game.status !== "active") fail(409, "The game is over.")
     if (phase.status !== "open") fail(409, "This phase has already been adjudicated.")
     if (!me.participant || me.participant.seat == null) fail(403, "Only players can submit orders.")
     const mine = seatPowers(state)[me.participant!.seat!] ?? []
@@ -1120,7 +1142,7 @@ function parseOrders(raw: unknown): AnyOrder[] {
 }
 
 function assertCanOrder(game: GameRow, phase: PhaseRow, state: GameState, me: Identity, power: Power) {
-  if (game.status !== "active") fail(409, "The game is over.")
+  if (game.status !== "active") fail(409, GAME_OVER)
   if (phase.status !== "open") fail(409, "This phase has already been adjudicated.")
   if (!me.participant || me.participant.seat == null) fail(403, "Only players can give orders.")
   const mine = seatPowers(state)[me.participant!.seat!] ?? []
@@ -1257,7 +1279,9 @@ async function adjudicate(tx: Tx, game: GameRow, phase: PhaseRow, trigger: "all_
   const orders = new Map<Power, AnyOrder[]>()
   for (const s of sets) if (s.status === "submitted") orders.set(s.power as Power, s.orders as AnyOrder[])
 
-  const { records, state: next } = resolvePhase(state, orders, { random: secureRandom })
+  // Out of time: this is the game's last phase, and a Fall is finished so its captures count.
+  const last = trigger === "time_limit" ? resolveLastPhase(state, orders, { random: secureRandom }) : null
+  const { records, state: next } = last ?? resolvePhase(state, orders, { random: secureRandom })
   const at = now()
   const strip = (r: PhaseRecord) => {
     const rest: Partial<PhaseRecord> = { ...r }
@@ -1293,7 +1317,7 @@ async function adjudicate(tx: Tx, game: GameRow, phase: PhaseRow, trigger: "all_
     .values({ gameId: game.id, seq: seq + 1, year: next.year, season: next.season, phase: next.phase, state: next })
     .returning({ id: phases.id })
   // Out of time: the phase just opened is never played. It holds the final position, which decides the winner.
-  const over = trigger === "time_limit" ? { status: "finished" as const, result: timeLimitResult(next) } : {}
+  const over = last ? { status: "finished" as const, result: last.result } : {}
   await tx
     .update(games)
     .set({ currentPhaseId: open.id, ...over })
@@ -1424,15 +1448,27 @@ export async function redeemManageToken(db: Db, code: string, token: string): Pr
   })
 }
 
+const DRAW_TOO_LATE = "The game is already over."
+
 export async function recordDraw(db: Db, code: string, creds: Credentials) {
   await db.transaction(async (tx) => {
     let game = await loadStartedGame(tx, code)
     const me = await identify(tx, game, creds)
     if (!manages(me)) fail(403, "Only the game creator or game master can record a draw.")
-    // A game that has run out of time ended then, even if nobody has looked at it since.
-    if (game.endsAt && now() >= game.endsAt && (await expireIfDue(tx, game))) game = await loadGame(tx, code)
-    if (game.status !== "active") fail(409, "The game is already over.")
-    await tx.update(games).set({ status: "finished", result: { kind: "draw" } }).where(eq(games.id, game.id))
+    // A game that has run out of time ended then, even if nobody has looked at it since. Another request may be
+    // ending it right now: the check waits for that one, so read the game again afterwards either way.
+    if (game.endsAt && now() >= game.endsAt) {
+      await expireIfDue(tx, game)
+      game = await loadGame(tx, code)
+    }
+    if (game.status !== "active") fail(409, DRAW_TOO_LATE)
+    // Only a game still in progress: a result recorded since this request read the game is never overwritten.
+    const drawn = await tx
+      .update(games)
+      .set({ status: "finished", result: { kind: "draw" } })
+      .where(and(eq(games.id, game.id), eq(games.status, "active")))
+      .returning({ id: games.id })
+    if (!drawn.length) fail(409, DRAW_TOO_LATE)
   })
 }
 

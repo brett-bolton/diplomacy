@@ -89,7 +89,8 @@ export function TimeLimitChoice({ limit, starts, marking }: { limit: ReturnType<
           ) : null}
         </>
       ) : null}
-      <p className="text-xs text-text-3">
+      {/* The rule itself, not a hint: this is the only place the form states it. */}
+      <p className={limit.on ? "text-sm text-text-2" : "text-xs text-text-3"}>
         {limit.on
           ? `The clock starts when you ${starts} the game and doesn't pause. When it runs out, the open phase is adjudicated with the orders locked in by then, and whoever holds the most supply centers wins. A tie is a shared win. You can't change this later.`
           : "The game runs until someone wins or a draw is recorded."}
