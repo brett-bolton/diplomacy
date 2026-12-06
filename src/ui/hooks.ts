@@ -76,3 +76,10 @@ export function formatClock(seconds: number): string {
   const s = seconds % 60
   return `${m}:${s.toString().padStart(2, "0")}`
 }
+
+/** A clock that can run for hours: "2:59:07", and "59:07" inside the last hour. */
+export function formatLongClock(seconds: number): string {
+  if (seconds < 3600) return formatClock(seconds)
+  const h = Math.floor(seconds / 3600)
+  return `${h}:${formatClock(seconds % 3600).padStart(5, "0")}`
+}

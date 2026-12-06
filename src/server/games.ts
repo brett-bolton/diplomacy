@@ -4,7 +4,7 @@
 // runs in one transaction that locks the current phase row (SELECT … FOR UPDATE),
 // so the last submit or the timer expiry adjudicates exactly once.
 
-import { and, asc, desc, eq } from "drizzle-orm"
+import { and, asc, desc, eq, lte } from "drizzle-orm"
 import { adjustmentDelta, supplyCenterCounts } from "@/engine/adjudicate/adjust"
 import { checklist, type ChecklistStep } from "@/engine/checklist"
 import { checkCustomPosition, type CustomPosition } from "@/engine/custom"
@@ -12,15 +12,18 @@ import { turnSummary, type TurnSummary } from "@/engine/summary"
 import type { AdjustmentOrder, MovementOrder, RetreatOrder } from "@/engine/orders"
 import { validateAdjustmentOrders, validateMovementOrder, validateRetreatOrder } from "@/engine/orders/legal"
 import {
+  TIME_LIMIT_MINUTES,
   closedProvinces,
   customGame,
   isEliminated,
   newGame,
   phaseLabel,
   powersToOrder,
+  resolveLastPhase,
   resolvePhase,
   seatPowers,
   unplayedPowers,
+  type GameResult,
   type GameState,
   type PhaseRecord,
 } from "@/engine/phase"
@@ -40,6 +43,8 @@ export class GameError extends Error {
 }
 
 const TIMES_UP = "Time's up: orders are closed."
+const GAME_TIMES_UP = "The game's time limit ran out: the game is over."
+const GAME_OVER = "The game is over."
 
 const fail = (status: number, message: string): never => {
   throw new GameError(status, message)
@@ -102,6 +107,12 @@ export interface CreateGameInput {
   private?: boolean
   /** Lobby only: how powers are handed out. Default: players pick. */
   assignment?: LobbySettings["assignment"]
+  /**
+   * A limit on the whole game, in minutes from when it starts (now, or when a
+   * lobby's creator starts it). When it runs out the open phase is adjudicated
+   * and whoever holds the most supply centers wins. Default: no limit.
+   */
+  timeLimitMinutes?: number | null
   creator?: CreatorSeat
 }
 
@@ -154,6 +165,18 @@ function checkFlag(raw: unknown, fallback: boolean): boolean {
   if (typeof raw !== "boolean") fail(400, "Choose on or off.")
   return raw as boolean
 }
+
+/** The optional time limit for the whole game: left out, or whole minutes within the allowed range. */
+function checkTimeLimit(raw: unknown): number | null {
+  if (raw === undefined || raw === null) return null
+  if (!Number.isInteger(raw) || (raw as number) < TIME_LIMIT_MINUTES.min || (raw as number) > TIME_LIMIT_MINUTES.max) {
+    fail(400, `Enter the time limit in whole minutes, from ${TIME_LIMIT_MINUTES.min} to ${TIME_LIMIT_MINUTES.max}.`)
+  }
+  return raw as number
+}
+
+/** When a game that starts now runs out of time (null with no limit). The clock never pauses. */
+const endsAtFor = (timeLimitMinutes: number | null) => (timeLimitMinutes === null ? null : new Date(now().getTime() + timeLimitMinutes * 60_000))
 
 const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x)
 
@@ -208,7 +231,8 @@ export async function createGame(db: Db, raw: CreateGameInput): Promise<{ code: 
   if (input.creator !== undefined && input.creator !== null && !isRecord(input.creator)) fail(400, "Choose whether you're playing.")
   const physicalBoard = checkFlag(input.physicalBoard, true)
   const isPrivate = checkFlag(input.private, false)
-  if (input.mode === "lobby") return createLobby(db, input, name, physicalBoard, isPrivate)
+  const timeLimitMinutes = checkTimeLimit(input.timeLimitMinutes)
+  if (input.mode === "lobby") return createLobby(db, input, name, physicalBoard, isPrivate, timeLimitMinutes)
   if (input.mode !== undefined && input.mode !== "names") fail(400, "Choose how players get in.")
 
   const playerCount = checkCount(input.playerCount)
@@ -244,6 +268,9 @@ export async function createGame(db: Db, raw: CreateGameInput): Promise<{ code: 
       startKind: input.custom ? "custom" : "standard",
       physicalBoard,
       isPrivate,
+      // Names first: the game starts now, and so does its clock.
+      timeLimitMinutes,
+      endsAt: endsAtFor(timeLimitMinutes),
       creatorTokenHash: hashToken(creatorToken),
     })
     await tx.insert(participants).values(
@@ -270,6 +297,7 @@ async function createLobby(
   name: string,
   physicalBoard: boolean,
   isPrivate: boolean,
+  timeLimitMinutes: number | null,
 ): Promise<{ code: string; creatorToken: string; deviceToken?: string }> {
   if (input.custom) fail(400, "A game players join with a link starts from the standard position.")
   if (Array.isArray(input.participants) ? input.participants.length : input.participants) fail(400, "Players add themselves with the invite link.")
@@ -294,6 +322,8 @@ async function createLobby(
       startKind: "standard",
       physicalBoard,
       isPrivate,
+      // The clock starts when the creator starts the game (see the lobby's "start").
+      timeLimitMinutes,
       creatorTokenHash: hashToken(creatorToken),
       lobby: { assignment, countMode: playerCount === null ? "joined" : "fixed" },
       inviteToken: newToken(),
@@ -427,7 +457,16 @@ export interface LobbyMember {
 
 export interface LobbyView {
   kind: "lobby"
-  game: { code: string; name: string; status: "lobby"; physicalBoard: boolean; isPrivate: boolean; manageLinkOut: boolean }
+  game: {
+    code: string
+    name: string
+    status: "lobby"
+    physicalBoard: boolean
+    isPrivate: boolean
+    manageLinkOut: boolean
+    /** The game's time limit in minutes, or null. Its clock starts when the game does. */
+    timeLimitMinutes: number | null
+  }
   /** `manager`: runs the setup (the creator's devices, and the game master's phone). */
   me: { creator: boolean; manager: boolean; participantId: string | null; name: string | null; plays: boolean; isGameMaster: boolean }
   lobby: {
@@ -589,7 +628,10 @@ export async function updateLobby(db: Db, code: string, creds: Credentials, chan
         const problem = startBlocker(game, members)
         if (problem) fail(409, problem)
         checkSeats(s!.v, members)
-        await tx.update(games).set({ status: "active", lobby: null, inviteToken: null }).where(eq(games.id, game.id))
+        await tx
+          .update(games)
+          .set({ status: "active", lobby: null, inviteToken: null, endsAt: endsAtFor(game.timeLimitMinutes) })
+          .where(eq(games.id, game.id))
         await openFirstPhase(tx, game.id, newGame(s!.count))
         return
       }
@@ -610,6 +652,7 @@ function lobbyView(game: GameRow, me: Identity, members: ParticipantRow[], origi
       physicalBoard: game.physicalBoard,
       isPrivate: game.isPrivate,
       manageLinkOut: manages(me) && !!game.creatorLinkHash,
+      timeLimitMinutes: game.timeLimitMinutes,
     },
     me: {
       creator: me.creator,
@@ -685,7 +728,11 @@ export interface GameView {
     isPrivate: boolean
     /** A manage link is out and hasn't been opened yet (always false unless the caller runs the setup). */
     manageLinkOut: boolean
-    result: GameState["result"] | null
+    /** The game's time limit in minutes, or null for none. */
+    timeLimitMinutes: number | null
+    /** When the time limit runs out (or ran out). Null with no limit. */
+    endsAt: string | null
+    result: GameResult | null
   }
   me: {
     creator: boolean
@@ -736,8 +783,9 @@ export interface GameListing {
   playerCount: number
   /** The current phase, e.g. "Fall 1903 · Orders"; for a finished game, the one it ended in. */
   phase: string | null
+  /** The year the game has reached; for a finished game, the year of the last phase played. */
   year: number | null
-  result: GameState["result"] | null
+  result: GameResult | null
 }
 
 /**
@@ -748,6 +796,21 @@ export interface GameListing {
  * every visit.
  */
 export async function listGames(db: Db, limit = 50): Promise<GameListing[]> {
+  // A game whose time limit has run out ended then. End it now, so it isn't listed as in progress until someone opens it.
+  const outOfTime = await db
+    .select({ code: games.code })
+    .from(games)
+    .where(and(eq(games.status, "active"), eq(games.isPrivate, false), lte(games.endsAt, now())))
+  for (const { code } of outOfTime) {
+    try {
+      await db.transaction(async (tx) => {
+        await expireIfDue(tx, await loadGame(tx, code))
+      })
+    } catch (e) {
+      // One game that can't be ended must not take the list down for everyone. Opening that game shows the error.
+      console.error(`Could not end game ${code} on its time limit`, e)
+    }
+  }
   const section = (status: "active" | "finished") =>
     db
       .select({
@@ -765,17 +828,19 @@ export async function listGames(db: Db, limit = 50): Promise<GameListing[]> {
       .orderBy(desc(games.createdAt))
       .limit(limit)
       .then((rows) =>
-        rows.map(
-          (r): GameListing => ({
+        rows.map((r): GameListing => {
+          const result = (r.result as GameResult) ?? null
+          return {
             code: r.code,
             name: r.name,
             status,
             playerCount: r.playerCount ?? 0,
             phase: r.year !== null && r.season && r.phase ? phaseLabel({ year: r.year, season: r.season, phase: r.phase }) : null,
-            year: r.year,
-            result: (r.result as GameState["result"]) ?? null,
-          }),
-        ),
+            // Out of time: the current phase is one that was never played, and can be in the year after the last one that was.
+            year: result?.kind === "timeLimit" ? result.year : r.year,
+            result,
+          }
+        }),
       )
   const [active, finished] = await Promise.all([section("active"), section("finished")])
   return [...active, ...finished]
@@ -854,7 +919,9 @@ async function gameView(tx: Tx, code: string, creds: Credentials): Promise<GameV
       physicalBoard: game.physicalBoard,
       isPrivate: game.isPrivate,
       manageLinkOut: manages(me) && !!game.creatorLinkHash,
-      result: (game.result as GameState["result"]) ?? null,
+      timeLimitMinutes: game.timeLimitMinutes,
+      endsAt: game.endsAt?.toISOString() ?? null,
+      result: (game.result as GameResult) ?? null,
     },
     me: {
       creator: me.creator,
@@ -933,8 +1000,11 @@ function assertPhase(phase: PhaseRow, phaseId: number | undefined) {
 export async function saveDraft(db: Db, code: string, creds: Credentials, power: Power, rawOrders: unknown, phaseId?: number): Promise<void> {
   await db.transaction(async (tx) => {
     const game = await loadStartedGame(tx, code)
-    if (await expireIfDue(tx, game)) fail(409, TIMES_UP)
+    const expired = await expireIfDue(tx, game)
+    if (expired) fail(409, expired === "game" ? GAME_TIMES_UP : TIMES_UP)
     const me = await identify(tx, game, creds)
+    // Before the phase check: a phone that hasn't caught up with the end of the game still names the last phase it saw.
+    if (game.status !== "active") fail(409, GAME_OVER)
     const phase = await lockCurrentPhase(tx, game)
     assertPhase(phase, phaseId)
     const state = phase.state as GameState
@@ -967,11 +1037,12 @@ export async function submitOrders(db: Db, code: string, creds: Credentials, req
     const expired = await expireIfDue(tx, game)
     const me = await identify(tx, game, creds)
     if (phaseId !== undefined && phaseId !== game.currentPhaseId && (await submittedWith(tx, game, me, phaseId, requestId))) return { adjudicated: true }
-    if (expired) fail(409, TIMES_UP)
+    if (expired) fail(409, expired === "game" ? GAME_TIMES_UP : TIMES_UP)
+    // Before the phase check: a phone that hasn't caught up with the end of the game still names the last phase it saw.
+    if (game.status !== "active") fail(409, GAME_OVER)
     const phase = await lockCurrentPhase(tx, game)
     assertPhase(phase, phaseId)
     const state = phase.state as GameState
-    if (game.status !== "active") fail(409, "The game is over.")
     if (phase.status !== "open") fail(409, "This phase has already been adjudicated.")
     if (!me.participant || me.participant.seat == null) fail(403, "Only players can submit orders.")
     const mine = seatPowers(state)[me.participant!.seat!] ?? []
@@ -1071,7 +1142,7 @@ function parseOrders(raw: unknown): AnyOrder[] {
 }
 
 function assertCanOrder(game: GameRow, phase: PhaseRow, state: GameState, me: Identity, power: Power) {
-  if (game.status !== "active") fail(409, "The game is over.")
+  if (game.status !== "active") fail(409, GAME_OVER)
   if (phase.status !== "open") fail(409, "This phase has already been adjudicated.")
   if (!me.participant || me.participant.seat == null) fail(403, "Only players can give orders.")
   const mine = seatPowers(state)[me.participant!.seat!] ?? []
@@ -1115,7 +1186,8 @@ function validateOrders(state: GameState, power: Power, orders: AnyOrder[]) {
 export async function setTimer(db: Db, code: string, creds: Credentials, minutes: number): Promise<void> {
   await db.transaction(async (tx) => {
     const game = await loadStartedGame(tx, code)
-    if (await expireIfDue(tx, game)) fail(409, "The timer ran out and the phase has been adjudicated. Set a new timer for the next phase if you want one.")
+    const expired = await expireIfDue(tx, game)
+    if (expired) fail(409, expired === "game" ? GAME_TIMES_UP : "The timer ran out and the phase has been adjudicated. Set a new timer for the next phase if you want one.")
     const me = await identify(tx, game, creds)
     if (!me.participant?.isGameMaster) fail(403, "Only the game master can set the timer.")
     const phase = await lockCurrentPhase(tx, game)
@@ -1132,7 +1204,8 @@ export async function setTimer(db: Db, code: string, creds: Credentials, minutes
 export async function extendTimer(db: Db, code: string, creds: Credentials): Promise<void> {
   await db.transaction(async (tx) => {
     const game = await loadStartedGame(tx, code)
-    if (await expireIfDue(tx, game)) fail(409, "The timer has already run out.")
+    const expired = await expireIfDue(tx, game)
+    if (expired) fail(409, expired === "game" ? GAME_TIMES_UP : "The timer has already run out.")
     const me = await identify(tx, game, creds)
     if (!me.participant?.isGameMaster) fail(403, "Only the game master can extend the timer.")
     const phase = await lockCurrentPhase(tx, game)
@@ -1149,7 +1222,8 @@ export async function extendTimer(db: Db, code: string, creds: Credentials): Pro
 export async function cancelTimer(db: Db, code: string, creds: Credentials): Promise<void> {
   await db.transaction(async (tx) => {
     const game = await loadStartedGame(tx, code)
-    if (await expireIfDue(tx, game)) fail(409, "The timer has already run out.")
+    const expired = await expireIfDue(tx, game)
+    if (expired) fail(409, expired === "game" ? GAME_TIMES_UP : "The timer has already run out.")
     const me = await identify(tx, game, creds)
     if (!me.participant?.isGameMaster) fail(403, "Only the game master can stop the timer.")
     const phase = await lockCurrentPhase(tx, game)
@@ -1158,28 +1232,56 @@ export async function cancelTimer(db: Db, code: string, creds: Credentials): Pro
   })
 }
 
-/** If the current phase's timer has run out, adjudicate it with whatever was submitted. Returns true if it did. */
-async function expireIfDue(tx: Tx, game: GameRow): Promise<boolean> {
+/** What ran out, if anything: the open phase's timer, or the whole game's time limit. */
+type Expired = false | "phase" | "game"
+
+/**
+ * If the current phase's timer has run out, adjudicate it with whatever was
+ * submitted. If the game's time limit has run out, close the open phase the
+ * same way and end the game. Says which happened (the game ending wins).
+ */
+async function expireIfDue(tx: Tx, game: GameRow): Promise<Expired> {
   if (game.status !== "active" || !game.currentPhaseId) return false
-  const phase = await lockCurrentPhase(tx, game)
-  if (phase.status === "open" && phase.deadlineAt && now() >= phase.deadlineAt) {
+  const at = now()
+  const limitDue = !!game.endsAt && at >= game.endsAt
+  let phase = await lockCurrentPhase(tx, game)
+  let expired: Expired = false
+  // The phase timer, unless the game ran out of time first (then the phase closes with the game, below).
+  if (phase.status === "open" && phase.deadlineAt && at >= phase.deadlineAt && !(limitDue && game.endsAt! <= phase.deadlineAt)) {
     await adjudicate(tx, game, phase, "timer_expired")
-    return true
+    expired = "phase"
+    if (!limitDue) return expired
+    // Both ran out since anyone last looked: the timer first, then the game, during the phase that followed.
+    const [after] = await tx.select().from(games).where(eq(games.id, game.id))
+    if (after.status !== "active") return expired
+    game = after
+    phase = await lockCurrentPhase(tx, game)
   }
-  return false
+  if (limitDue && phase.status === "open") {
+    await adjudicate(tx, game, phase, "time_limit")
+    return "game"
+  }
+  return expired
 }
 
 // ---------------------------------------------------------------------------
 // Adjudication
 
-async function adjudicate(tx: Tx, game: GameRow, phase: PhaseRow, trigger: "all_submitted" | "timer_expired") {
+/**
+ * Resolve the open phase with the orders locked in. `time_limit`: the game's
+ * time limit ran out, so this is its last phase: unless it ends in a win
+ * anyway, whoever holds the most supply centers afterwards wins.
+ */
+async function adjudicate(tx: Tx, game: GameRow, phase: PhaseRow, trigger: "all_submitted" | "timer_expired" | "time_limit") {
   const state = phase.state as GameState
   const sets = await tx.select().from(orderSets).where(eq(orderSets.phaseId, phase.id))
   // Only locked-in orders count; drafts are ignored (missed timer = default orders).
   const orders = new Map<Power, AnyOrder[]>()
   for (const s of sets) if (s.status === "submitted") orders.set(s.power as Power, s.orders as AnyOrder[])
 
-  const { records, state: next } = resolvePhase(state, orders, { random: secureRandom })
+  // Out of time: this is the game's last phase, and a Fall is finished so its captures count.
+  const last = trigger === "time_limit" ? resolveLastPhase(state, orders, { random: secureRandom }) : null
+  const { records, state: next } = last ?? resolvePhase(state, orders, { random: secureRandom })
   const at = now()
   const strip = (r: PhaseRecord) => {
     const rest: Partial<PhaseRecord> = { ...r }
@@ -1214,7 +1316,12 @@ async function adjudicate(tx: Tx, game: GameRow, phase: PhaseRow, trigger: "all_
     .insert(phases)
     .values({ gameId: game.id, seq: seq + 1, year: next.year, season: next.season, phase: next.phase, state: next })
     .returning({ id: phases.id })
-  await tx.update(games).set({ currentPhaseId: open.id }).where(eq(games.id, game.id))
+  // Out of time: the phase just opened is never played. It holds the final position, which decides the winner.
+  const over = last ? { status: "finished" as const, result: last.result } : {}
+  await tx
+    .update(games)
+    .set({ currentPhaseId: open.id, ...over })
+    .where(eq(games.id, game.id))
 }
 
 // ---------------------------------------------------------------------------
@@ -1341,13 +1448,27 @@ export async function redeemManageToken(db: Db, code: string, token: string): Pr
   })
 }
 
+const DRAW_TOO_LATE = "The game is already over."
+
 export async function recordDraw(db: Db, code: string, creds: Credentials) {
   await db.transaction(async (tx) => {
-    const game = await loadStartedGame(tx, code)
+    let game = await loadStartedGame(tx, code)
     const me = await identify(tx, game, creds)
     if (!manages(me)) fail(403, "Only the game creator or game master can record a draw.")
-    if (game.status !== "active") fail(409, "The game is already over.")
-    await tx.update(games).set({ status: "finished", result: { kind: "draw" } }).where(eq(games.id, game.id))
+    // A game that has run out of time ended then, even if nobody has looked at it since. Another request may be
+    // ending it right now: the check waits for that one, so read the game again afterwards either way.
+    if (game.endsAt && now() >= game.endsAt) {
+      await expireIfDue(tx, game)
+      game = await loadGame(tx, code)
+    }
+    if (game.status !== "active") fail(409, DRAW_TOO_LATE)
+    // Only a game still in progress: a result recorded since this request read the game is never overwritten.
+    const drawn = await tx
+      .update(games)
+      .set({ status: "finished", result: { kind: "draw" } })
+      .where(and(eq(games.id, game.id), eq(games.status, "active")))
+      .returning({ id: games.id })
+    if (!drawn.length) fail(409, DRAW_TOO_LATE)
   })
 }
 

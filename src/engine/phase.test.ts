@@ -8,8 +8,10 @@ import {
   newGame,
   phaseLabel,
   powersToOrder,
+  resolveLastPhase,
   resolvePhase,
   seatPowers,
+  timeLimitResult,
   unplayedPowers,
   type GameState,
   type PhaseOrders,
@@ -190,5 +192,163 @@ describe("victory", () => {
     const owners: Record<string, Power> = {}
     for (const sc of ["bre", "par", "mar", "bel", "hol", "spa", "por", "lon", "edi", "lvp", "mun", "kie", "ber", "den", "tun", "rom", "nap", "ven"]) owners[sc] = "FRA"
     expect(checkVictory({ ...g, owners })).toEqual({ kind: "victory", seat: 2, powers: ["FRA"] })
+  })
+})
+
+describe("the game's time limit", () => {
+  /** A game with these centers owned and no others. */
+  const withOwners = (playerCount: number, owned: Partial<Record<Power, string[]>>): GameState => {
+    const owners: Record<string, Power> = {}
+    for (const [power, centers] of Object.entries(owned)) for (const sc of centers) owners[sc] = power as Power
+    return { ...newGame(playerCount), owners }
+  }
+
+  it("is won by the power holding the most supply centers", () => {
+    // A new game: Russia starts with 4 centers, everyone else with 3.
+    expect(timeLimitResult(newGame(7))).toEqual({ kind: "timeLimit", scope: "power", centers: 4, winners: [{ seat: 5, powers: ["RUS"] }], year: 1901 })
+    const g = withOwners(7, { FRA: ["par", "bre", "mar", "spa", "por"], ENG: ["lon", "edi", "lvp"], RUS: ["mos", "war", "sev", "stp"] })
+    expect(timeLimitResult(g)).toEqual({ kind: "timeLimit", scope: "power", centers: 5, winners: [{ seat: 2, powers: ["FRA"] }], year: 1901 })
+  })
+
+  it("is shared by everyone tied for the most", () => {
+    const g = withOwners(7, { FRA: ["par", "bre", "mar", "spa"], ENG: ["lon", "edi", "lvp"], RUS: ["mos", "war", "sev", "stp"], TUR: ["con", "ank", "smy", "bul"] })
+    expect(timeLimitResult(g)).toEqual({
+      kind: "timeLimit",
+      scope: "power",
+      centers: 4,
+      year: 1901,
+      winners: [
+        { seat: 2, powers: ["FRA"] },
+        { seat: 5, powers: ["RUS"] },
+        { seat: 6, powers: ["TUR"] },
+      ],
+    })
+  })
+
+  it("counts each power on its own when a player holds several, and names one winner for two of theirs tied", () => {
+    // 4 players: England | Austria + France | Germany + Turkey | Russia + Italy.
+    // Austria + France hold 7 between them, but England's 5 beats either one.
+    const split = withOwners(4, { ENG: ["lon", "edi", "lvp", "nwy", "bel"], AUS: ["vie", "bud", "tri"], FRA: ["par", "bre", "mar", "spa"] })
+    expect(timeLimitResult(split)).toEqual({ kind: "timeLimit", scope: "power", centers: 5, winners: [{ seat: 0, powers: ["ENG"] }], year: 1901 })
+    const tied = withOwners(4, { ENG: ["lon", "edi", "lvp"], AUS: ["vie", "bud", "tri", "ser"], FRA: ["par", "bre", "mar", "spa"] })
+    expect(timeLimitResult(tied)).toEqual({ kind: "timeLimit", scope: "power", centers: 4, winners: [{ seat: 1, powers: ["AUS", "FRA"] }], year: 1901 })
+  })
+
+  it("never names a power nobody plays", () => {
+    // 5 players: Italy and Germany are left out. Germany holds the most centers on the map, and still can't win.
+    const g = withOwners(5, { GER: ["ber", "kie", "mun", "hol", "den"], ENG: ["lon", "edi", "lvp"], TUR: ["con", "ank", "smy"] })
+    expect(timeLimitResult(g)).toEqual({
+      kind: "timeLimit",
+      scope: "power",
+      centers: 3,
+      year: 1901,
+      winners: [
+        { seat: 1, powers: ["ENG"] },
+        { seat: 4, powers: ["TUR"] },
+      ],
+    })
+  })
+
+  it("counts per player in the 2-player game, as its win does", () => {
+    // England + France + Russia start with 10 centers, Austria + Germany + Turkey with 9.
+    expect(timeLimitResult(newGame(2))).toEqual({ kind: "timeLimit", scope: "player", centers: 10, winners: [{ seat: 0, powers: ["ENG", "FRA", "RUS"] }], year: 1914 })
+    // St Petersburg lost to nobody: 9 each.
+    const level = { ...newGame(2) }
+    level.owners = Object.fromEntries(Object.entries(level.owners).filter(([sc]) => sc !== "stp"))
+    expect(timeLimitResult(level)).toEqual({
+      kind: "timeLimit",
+      scope: "player",
+      centers: 9,
+      year: 1914,
+      winners: [
+        { seat: 0, powers: ["ENG", "FRA", "RUS"] },
+        { seat: 1, powers: ["AUS", "GER", "TUR"] },
+      ],
+    })
+    // Once the coin flip gives Italy to a player, its centers count for them.
+    expect(timeLimitResult({ ...newGame(2), italyControllerSeat: 1 })).toEqual({ kind: "timeLimit", scope: "player", centers: 12, winners: [{ seat: 1, powers: ["AUS", "GER", "TUR", "ITA"] }], year: 1914 })
+  })
+
+  describe("the last phase", () => {
+    const army = (power: Power, province: string) => ({ power, type: "A" as const, location: { province } })
+    const support = (unit: string, from: string, to: string): MovementOrder => ({ kind: "support-move", unit, from, to })
+    /** Fall 1901, everyone on their home centers: France beside Belgium, Germany able to dislodge Russia from Warsaw. */
+    const fall1901 = () =>
+      customGame(7, { year: 1901, season: "fall", units: [army("FRA", "pic"), army("GER", "pru"), army("GER", "sil"), army("RUS", "war")], owners: newGame(7).owners })
+
+    it("ends on the position after the phase, and names the year it was played in", () => {
+      const { records, state, result } = resolveLastPhase(fall1901(), orders([["FRA", [mv("pic", "bel")]]]))
+      expect(records.map((r) => phaseLabel(r.before))).toEqual(["Fall 1901 · Orders"])
+      expect(phaseLabel(state)).toBe("Winter 1901 · Builds")
+      expect(state.owners.bel).toBe("FRA")
+      expect(result).toEqual({
+        kind: "timeLimit",
+        scope: "power",
+        centers: 4,
+        year: 1901,
+        winners: [
+          { seat: 2, powers: ["FRA"] },
+          { seat: 5, powers: ["RUS"] },
+        ],
+      })
+    })
+
+    it("finishes a Fall that dislodged a unit: nobody can retreat, and its captures count", () => {
+      const given = orders([
+        ["FRA", [mv("pic", "bel")]],
+        ["GER", [mv("pru", "war"), support("sil", "pru", "war")]],
+      ])
+      // Played normally, the Fall stops at Russia's retreat and Belgium and Warsaw have not changed hands yet.
+      const paused = resolvePhase(fall1901(), given).state
+      expect(phaseLabel(paused)).toBe("Fall 1901 · Retreats")
+      expect(paused.owners.bel).toBeUndefined()
+
+      const { records, state, result } = resolveLastPhase(fall1901(), given)
+      expect(records.map((r) => phaseLabel(r.before))).toEqual(["Fall 1901 · Orders", "Fall 1901 · Retreats"])
+      expect(records[1].outOfTime).toBe(true)
+      expect(records[1].retreats).toMatchObject([{ unit: { power: "RUS", location: { province: "war" } }, result: { kind: "disbanded", reason: "no-order" } }])
+      expect(records[1].captured).toEqual(
+        expect.arrayContaining([
+          { province: "bel", from: undefined, to: "FRA" },
+          { province: "war", from: "RUS", to: "GER" },
+        ]),
+      )
+      // The final position: no dislodged unit left, and the centers the Fall won are owned.
+      expect(phaseLabel(state)).toBe("Winter 1901 · Builds")
+      expect(state.dislodged).toEqual([])
+      expect(units(state, "RUS")).toEqual([])
+      expect(state.owners).toMatchObject({ bel: "FRA", war: "GER" })
+      // France and Germany on 4 each; Russia is down to 3.
+      expect(result).toEqual({
+        kind: "timeLimit",
+        scope: "power",
+        centers: 4,
+        year: 1901,
+        winners: [
+          { seat: 2, powers: ["FRA"] },
+          { seat: 3, powers: ["GER"] },
+        ],
+      })
+    })
+
+    it("leaves a Spring at its retreats: no supply center changes hands in Spring", () => {
+      const spring = { ...fall1901(), season: "spring" as const }
+      const { records, state, result } = resolveLastPhase(spring, orders([["GER", [mv("pru", "war"), support("sil", "pru", "war")]]]))
+      expect(records).toHaveLength(1)
+      expect(phaseLabel(state)).toBe("Spring 1901 · Retreats")
+      expect(state.dislodged.map((d) => d.unit.location.province)).toEqual(["war"])
+      expect(state.owners.war).toBe("RUS")
+      expect(result).toEqual({ kind: "timeLimit", scope: "power", centers: 4, year: 1901, winners: [{ seat: 5, powers: ["RUS"] }] })
+    })
+
+    it("is still a plain win when the last phase reaches 18 centers, dislodgement or not", () => {
+      const seventeen = ["par", "bre", "mar", "spa", "por", "lon", "edi", "lvp", "mun", "kie", "ber", "den", "hol", "tun", "rom", "nap", "ven"]
+      const owners: Record<string, Power> = { ...Object.fromEntries(seventeen.map((sc) => [sc, "FRA" as Power])), bel: "GER", mos: "RUS" }
+      const close = customGame(7, { year: 1905, season: "fall", units: [army("FRA", "pic"), army("FRA", "bur"), army("GER", "bel"), army("RUS", "mos")], owners })
+      const { records, state, result } = resolveLastPhase(close, orders([["FRA", [mv("pic", "bel"), support("bur", "pic", "bel")]]]))
+      expect(records.map((r) => phaseLabel(r.before))).toEqual(["Fall 1905 · Orders", "Fall 1905 · Retreats"])
+      expect(result).toEqual({ kind: "victory", seat: 2, powers: ["FRA"] })
+      expect(state.result).toEqual(result)
+    })
   })
 })

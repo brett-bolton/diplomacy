@@ -7,14 +7,11 @@ import { useEffect, useState } from "react"
 import type { GameListing } from "@/server/games"
 import { api } from "./api"
 import { Card, ErrorText, Loading, linkCls } from "./kit"
-import { powerName } from "./text"
+import { outcomeBrief } from "./result"
 
 function detail(g: GameListing): string {
   if (g.status === "active") return [g.phase, `${g.playerCount} players`].filter(Boolean).join(" · ")
-  const year = g.year ? ` · ${g.year}` : ""
-  if (g.result?.kind === "victory") return `${g.result.powers.map(powerName).join(" + ")} won${year}`
-  if (g.result?.kind === "draw") return `Draw${year}`
-  return `Over${year}`
+  return [outcomeBrief(g.result), g.year].filter(Boolean).join(" · ")
 }
 
 /** How many games a section shows before "Show all". */

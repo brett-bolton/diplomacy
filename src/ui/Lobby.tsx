@@ -14,6 +14,7 @@ import { Button, Card, Choice, ChoiceList, ErrorText, HomeLink, Pill, Sheet, inp
 import { Columns } from "./layout"
 import { ManageLink } from "./ManageLink"
 import { ASSIGNMENT_HINTS } from "./NewGameLobby"
+import { limitLabel } from "./result"
 import { ShareLink } from "./ShareLink"
 import { powerName } from "./text"
 
@@ -85,7 +86,9 @@ export function Lobby({ view, code, refresh }: { view: LobbyView; code: string; 
         <HomeLink className="-mt-4" />
         <p className="text-sm text-text-2">Game code {view.game.code}</p>
         <h1 className="font-display text-3xl font-semibold leading-tight">{view.game.name}</h1>
-        <p className="mt-1 text-text-2">Waiting to start.</p>
+        <p className="mt-1 text-text-2">
+          Waiting to start.{view.game.timeLimitMinutes ? ` This game has a time limit of ${limitLabel(view.game.timeLimitMinutes)}, counted from when it starts.` : ""}
+        </p>
       </div>
 
       <Columns

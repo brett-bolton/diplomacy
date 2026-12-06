@@ -32,8 +32,8 @@ Use the Tailwind token classes only (`bg-surface`, `text-text-2`, `border-line`)
 | `accent` | `#7d2620` | `#d98b7e` | Links, the primary button, the selected state, "your move". |
 | `accent-text` | `#fbf8f0` | `#1a0f0c` | Text on `accent` or `danger` fills. |
 | `accent-soft` | `#efdcd5` | `#3a211b` | Fill behind a selected choice. |
-| `danger` / `danger-soft` | `#a8321f` / `#f5ddd5` | `#ef9b88` / `#3c1d17` | Errors, irreversible actions, under 1 minute on the timer. |
-| `warning` / `warning-soft` | `#855700` / `#f4e6c6` | `#e7c06a` / `#3a2f14` | Heads-up that needs no action yet: a replaced link, under 5 minutes. |
+| `danger` / `danger-soft` | `#a8321f` / `#f5ddd5` | `#ef9b88` / `#3c1d17` | Errors, irreversible actions, under 1 minute on the turn timer, the last 5 minutes of a game's time limit. |
+| `warning` / `warning-soft` | `#855700` / `#f4e6c6` | `#e7c06a` / `#3a2f14` | Heads-up that needs no action yet: a replaced link, under 5 minutes on the turn timer, the last 15 minutes of a game's time limit. |
 | `success` / `success-soft` | `#2f5d3a` / `#dde8d9` | `#9cc79f` / `#1d3020` | Done: submitted, joined, an order set. |
 
 Three more variables have no token class, because only the kit and the table view use them. Write them as `var(--name)` in an arbitrary value (`bg-[var(--scrim)]`):
@@ -98,7 +98,9 @@ Do not restyle a `<button>`, `<a>` or `<input>` by hand when one of these fits. 
 | File | Exports |
 |---|---|
 | `src/ui/kit.tsx` | `Button`, `buttonClass`, `linkCls`, `HomeLink`, `Card`, `Plate`, `Pill`, `Switch`, `Segmented`, `inputCls`, `FieldError`, `focusFirstInvalid`, `ErrorText`, `Loading`, `MessageScreen`, `Sheet`, `ChoiceList`, `Choice`, `tabClass`, `SealIcon` |
-| `src/ui/NewGameParts.tsx` | `CountPicker`, `BoardChoice`, `CreateButton` (new-game form only) |
+| `src/ui/NewGameParts.tsx` | `CountPicker`, `BoardChoice`, `TimeLimitChoice`, `CreateButton` (new-game form only) |
+| `src/ui/GameLimit.tsx` | `GameLimitCard`, and the game clock's words and colors (`gameClockText`, `gameClockTone`) |
+| `src/ui/result.ts` | `outcome`, `outcomeBrief`: how a finished game reads. `limitLabel`: a time limit in words |
 | `src/ui/ShareLink.tsx` | `ShareLink`, `QrCode` |
 | `src/ui/layout.tsx` | `MapLayout`, `FormWithSummary`, `Columns`, `Unset` |
 | `src/map/Board.tsx` | `Board`, `PieceIcon`, `CenterCounts` |
@@ -195,6 +197,7 @@ The app talks to one player as **you**, in the present tense, the way a patient 
 | army, fleet, unit | piece, troop | "Piece" only for the physical wooden ones. |
 | the board / the map | | The board is the physical one on the table; the map is the one in the app. |
 | turn / phase | round | A turn is a season as players live it ("Last turn", "Turn timer"). A phase is one named step ("Spring 1901 retreats"). |
+| turn timer / time limit | game timer, deadline | The turn timer closes one phase; the game master runs it. The time limit ends the whole game ("Game time limit", "Game ends in 1:23:45"). |
 | Spring, Fall, Winter | spring, Autumn | Seasons are capitalized. |
 | adjudicate | resolve, process | The rules decide; the app adjudicates. |
 | phone / device | | "Phone" for a player's own. "Device" when it may be a computer. |

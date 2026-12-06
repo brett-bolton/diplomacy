@@ -32,8 +32,28 @@ export interface GameState {
   /** 2-player game: seat that controls Italy once the coin flip has happened. */
   italyControllerSeat?: number
   /** Set when the game is over. */
-  result?: { kind: "victory"; seat: number; powers: Power[] } | { kind: "draw" }
+  result?: GameResult
 }
+
+/** One seat's share of a win on the time limit: the powers of theirs that hold the most supply centers. */
+export interface TimeLimitWinner {
+  seat: number
+  powers: Power[]
+}
+
+export type GameResult =
+  | { kind: "victory"; seat: number; powers: Power[] }
+  | { kind: "draw" }
+  /**
+   * The game's time limit ran out. `scope` says how centers were counted (as
+   * for a win: per power, or per player in the 2-player game), `centers` is the
+   * highest count, and `winners` is everyone who holds it: more than one is a
+   * shared win. `year` is the year of the last phase played.
+   */
+  | { kind: "timeLimit"; scope: Variant["victory"]["scope"]; centers: number; winners: TimeLimitWinner[]; year: number }
+
+/** The shortest and longest time limit a game can have, in minutes. */
+export const TIME_LIMIT_MINUTES = { min: 1, max: 24 * 60 }
 
 export interface EngineOptions {
   rules?: RulesOptions
@@ -59,6 +79,8 @@ export interface PhaseRecord {
   /** Supply centers that changed hands at the end of this phase. */
   captured?: { province: ProvinceId; from?: Power; to: Power }[]
   coinFlip?: { italyToSeat: number }
+  /** A retreat phase the game's time limit closed before anyone could order: every dislodged unit was disbanded. */
+  outOfTime?: true
 }
 
 export function newGame(playerCount: number): GameState {
@@ -163,6 +185,26 @@ export function resolvePhase(state: GameState, orders: PhaseOrders, opts: Engine
     given = new Map()
   }
   return { records, state: current }
+}
+
+/**
+ * Resolve the game's last phase: its time limit ran out. As `resolvePhase`,
+ * and a Fall is always finished, so the supply centers it won are counted: if
+ * its moves dislodged anyone, there is no time left to order retreats, the
+ * dislodged units are disbanded and the centers change hands. (A Spring is
+ * left at its retreats: no center changes hands in Spring.) Unless that last
+ * step ends in a win anyway, whoever holds the most supply centers in the
+ * position reached wins.
+ */
+export function resolveLastPhase(state: GameState, orders: PhaseOrders, opts: EngineOptions = {}): { records: PhaseRecord[]; state: GameState; result: GameResult } {
+  let { records, state: end } = resolvePhase(state, orders, opts)
+  if (!end.result && end.season === "fall" && end.phase === "retreat") {
+    const rest = resolvePhase(end, new Map(), opts)
+    rest.records[0].outOfTime = true
+    records = [...records, ...rest.records]
+    end = rest.state
+  }
+  return { records, state: end, result: end.result ?? timeLimitResult(end, state.year) }
 }
 
 function resolveOne(state: GameState, orders: PhaseOrders, opts: EngineOptions): { record: PhaseRecord; next: GameState } {
@@ -271,6 +313,31 @@ function endOfSeason(state: GameState, record: PhaseRecord, opts: EngineOptions)
     next.phase = "movement"
   }
   return next
+}
+
+/**
+ * The game's time limit ran out: whoever holds the most supply centers wins,
+ * and a tie is a shared win. Centers are counted the way a win is: per power,
+ * or per player in the 2-player game. A power nobody plays can't win. `year`
+ * is the year of the last phase played, when the position is a later phase's.
+ */
+export function timeLimitResult(state: GameState, year = state.year): GameResult {
+  const { scope } = variantOf(state).victory
+  const counts = supplyCenterCounts(ownersMap(state))
+  const held = (p: Power) => counts.get(p) ?? 0
+  const entries = seatPowers(state).flatMap((powers, seat) =>
+    scope === "power" ? powers.map((p) => ({ seat, powers: [p], centers: held(p) })) : [{ seat, powers, centers: powers.reduce((sum, p) => sum + held(p), 0) }],
+  )
+  const centers = Math.max(...entries.map((e) => e.centers))
+  const winners: TimeLimitWinner[] = []
+  for (const e of entries) {
+    if (e.centers !== centers) continue
+    // Two of one player's powers tied at the top: one winner, both powers.
+    const same = winners.find((w) => w.seat === e.seat)
+    if (same) same.powers.push(...e.powers)
+    else winners.push({ seat: e.seat, powers: [...e.powers] })
+  }
+  return { kind: "timeLimit", scope, centers, winners, year }
 }
 
 export function checkVictory(state: GameState): GameState["result"] | undefined {

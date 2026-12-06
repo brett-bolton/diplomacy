@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react"
 import type { GameView } from "@/server/games"
 import { api } from "./api"
 import { BoardSetting } from "./BoardSetting"
+import { GameLimitCard } from "./GameLimit"
 import { formatClock, useCountdown } from "./hooks"
 import { Button, Card, ErrorText, inputCls } from "./kit"
 import { powerName } from "./text"
@@ -108,6 +109,7 @@ export function GmPanel({ view, code, serverNow, onChanged, notes }: { view: Gam
             <ErrorText>{error}</ErrorText>
           </div>
         </Card>
+        <GameLimitCard view={view} serverNow={serverNow} className="order-2" />
         <div className="order-4">
           <BoardSetting view={view} code={code} onChanged={onChanged} />
         </div>

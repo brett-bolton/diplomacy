@@ -12,7 +12,7 @@ import type { NewParticipant } from "@/server/games"
 import { Button, Card, ErrorText, FieldError, Pill, Segmented, focusFirstInvalid, inputCls } from "./kit"
 import { FormWithSummary, Unset } from "./layout"
 import { CenterOwners } from "./CenterOwners"
-import { BoardChoice, CountPicker, CreateButton, countHint, type CommonFields } from "./NewGameParts"
+import { BoardChoice, CountPicker, CreateButton, countHint, timeLimitSummary, type CommonFields } from "./NewGameParts"
 import { placeName, powerName, unitLabel } from "./text"
 
 function seatLabel(powers: Power[]) {
@@ -80,11 +80,13 @@ export function NewGameNames({ common, head }: { common: CommonFields; head: Rea
       participants,
       custom: start === "custom" ? custom : undefined,
       physicalBoard,
+      timeLimitMinutes: common.timeLimitMinutes,
       creator: me === "none" ? undefined : { participant: me },
     }
   }
 
   function problem() {
+    if (common.timeLimitProblem) return common.timeLimitProblem
     if (names.some((n) => !n.trim())) return "Enter a name for every seat."
     if (gmMode === "other" && !gmName.trim()) return "Enter the game master's name."
     if (start === "custom" && check.errors.length) return "Fix the starting position first."
@@ -103,6 +105,7 @@ export function NewGameNames({ common, head }: { common: CommonFields; head: Rea
     },
     { label: "Board", value: physicalBoard ? "Playing on a board" : "App only" },
     { label: "Games list", value: common.isPrivate ? "Private" : "Listed" },
+    { label: "Time limit", value: timeLimitSummary(common) },
     { label: "Start", value: start === "standard" ? "Standard" : `In progress · ${custom.season === "spring" ? "Spring" : "Fall"} ${custom.year}` },
   ]
 
@@ -116,6 +119,7 @@ export function NewGameNames({ common, head }: { common: CommonFields; head: Rea
           next={(code) => `/g/${code}/admin`}
           onProblem={() => {
             setMarking(true)
+            common.onProblem()
             focusFirstInvalid()
           }}
         />

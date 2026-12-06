@@ -35,6 +35,8 @@ import {
 import * as schema from "./schema"
 import { setNowForTests } from "./tokens"
 import { explainMovement } from "@/engine/adjudicate/explain"
+import { newGame } from "@/engine/phase"
+import type { Power } from "@/engine/types"
 
 let db: Db
 
@@ -60,10 +62,10 @@ beforeEach(() => {
 const SEVEN = ["Austria", "England", "France", "Germany", "Italy", "Russia", "Turkey"]
 
 /** 7-player game; seat i = POWERS[i] (AUS, ENG, FRA, GER, ITA, RUS, TUR). Optional standalone GM. */
-async function sevenPlayerGame(opts: { standaloneGm?: boolean } = {}) {
+async function sevenPlayerGame(opts: { standaloneGm?: boolean; timeLimitMinutes?: number } = {}) {
   const parts = SEVEN.map((name, seat) => ({ name, seat, isGameMaster: !opts.standaloneGm && seat === 0 }))
   if (opts.standaloneGm) parts.push({ name: "GM", seat: null as unknown as number, isGameMaster: true })
-  const { code, creatorToken } = await createGame(db, { name: "Test", playerCount: 7, participants: parts })
+  const { code, creatorToken } = await createGame(db, { name: "Test", playerCount: 7, participants: parts, timeLimitMinutes: opts.timeLimitMinutes })
   const creator: Credentials = { creatorToken }
   const view = await getView(db, code, creator)
   const phones: Record<string, Credentials> = {}
@@ -738,6 +740,328 @@ describe("draws", () => {
   })
 })
 
+
+describe("game time limit", () => {
+  const MIN = 60_000
+  const sevenSeats = SEVEN.map((name, seat) => ({ name, seat, isGameMaster: seat === 0 }))
+  const move = (unit: string, to: string) => ({ kind: "move" as const, unit, to: { province: to } })
+
+  it("is off unless asked for, and takes whole minutes from 1 to 1440", async () => {
+    const { code, creator } = await sevenPlayerGame()
+    expect((await getView(db, code, creator)).game).toMatchObject({ timeLimitMinutes: null, endsAt: null })
+    for (const bad of [0, -5, 1441, 90.5, "120", true]) {
+      await expectError(createGame(db, { name: "x", playerCount: 7, participants: sevenSeats, timeLimitMinutes: bad as number }), 400, /whole minutes, from 1 to 1440/)
+      await expectError(createGame(db, { name: "x", mode: "lobby", timeLimitMinutes: bad as number }), 400, /whole minutes/)
+    }
+    for (const ok of [1, 1440]) await createGame(db, { name: "x", playerCount: 7, participants: sevenSeats, timeLimitMinutes: ok })
+  })
+
+  it("names first: the clock starts when the game is created", async () => {
+    const { code, phones } = await sevenPlayerGame({ timeLimitMinutes: 180 })
+    tick(20 * MIN)
+    const v = await getView(db, code, phones.France)
+    expect(v.game.timeLimitMinutes).toBe(180)
+    expect(new Date(v.game.endsAt!).getTime() - new Date(v.serverNow).getTime()).toBe(160 * MIN)
+  })
+
+  it("join first: the clock starts when the creator starts the game", async () => {
+    const { code, creatorToken, deviceToken } = await createGame(db, { name: "Lobby", mode: "lobby", playerCount: 2, timeLimitMinutes: 90, creator: { name: "Ann", role: "player" } })
+    const ann: Credentials = { creatorToken, deviceToken }
+    const waiting = (await viewGame(db, code, ann, "https://dip.test")) as LobbyView
+    expect(waiting.game.timeLimitMinutes).toBe(90)
+    const invite = waiting.lobby.inviteUrl!.split("#")[1]
+    const joined = await joinWithLink(db, code, invite, {}, "Bob")
+    if (!joined.joined) throw new Error("expected to join")
+
+    // An hour in the lobby doesn't count.
+    tick(60 * MIN)
+    await updateLobby(db, code, ann, { action: "deal" })
+    await updateLobby(db, code, ann, { action: "start" })
+    const v = await getView(db, code, ann)
+    expect(new Date(v.game.endsAt!).getTime() - new Date(v.serverNow).getTime()).toBe(90 * MIN)
+    tick(89 * MIN)
+    expect((await getView(db, code, ann)).game.status).toBe("active")
+    tick(MIN)
+    const over = await getView(db, code, ann)
+    expect(over.game.status).toBe("finished")
+    // England + France + Russia hold 10 centers to 9: the 2-player game counts per player.
+    expect(over.game.result).toEqual({ kind: "timeLimit", scope: "player", centers: 10, year: 1914, winners: [{ seat: 0, powers: ["ENG", "FRA", "RUS"] }] })
+  })
+
+  it("doesn't touch the game or its phase timer before it runs out", async () => {
+    const { code, phones } = await sevenPlayerGame({ standaloneGm: true, timeLimitMinutes: 60 })
+    await setTimer(db, code, phones.GM, 5)
+    await cancelTimer(db, code, phones.GM)
+    await setTimer(db, code, phones.GM, 10)
+    await extendTimer(db, code, phones.GM)
+    tick(15 * MIN)
+    // The phase timer ran out as usual; stopping and extending it never moved the game's clock.
+    const v = await getView(db, code, phones.France)
+    expect(v.phase.label).toBe("Fall 1901 · Orders")
+    expect(v.game.status).toBe("active")
+    expect(new Date(v.game.endsAt!).getTime() - new Date(v.serverNow).getTime()).toBe(45 * MIN)
+    expect((await getHistory(db, code, phones.France))[0].trigger).toBe("timer_expired")
+  })
+
+  it("closes the open phase with the orders locked in, then ends the game on that position", async () => {
+    const { code, phones, creator } = await sevenPlayerGame({ timeLimitMinutes: 120 })
+    // Spring: France heads for Spain and Belgium; everyone locks in.
+    await saveDraft(db, code, phones.France, "FRA", [move("mar", "spa"), move("par", "pic")])
+    for (const name of SEVEN) await submitOrders(db, code, phones[name], `s-${name}`)
+    expect((await getView(db, code, creator)).phase.label).toBe("Fall 1901 · Orders")
+    // Fall: France locks in Picardy to Belgium. Germany only drafts a move, and time runs out.
+    await saveDraft(db, code, phones.France, "FRA", [move("pic", "bel")])
+    await submitOrders(db, code, phones.France, "f-fra")
+    await saveDraft(db, code, phones.Germany, "GER", [move("mun", "bur")])
+    tick(120 * MIN)
+
+    const v = await getView(db, code, phones.England)
+    expect(v.game.status).toBe("finished")
+    // The Fall was adjudicated, so its captures count: France has 5 centers to Russia's 4.
+    expect(v.game.result).toEqual({ kind: "timeLimit", scope: "power", centers: 5, year: 1901, winners: [{ seat: 2, powers: ["FRA"] }] })
+    // Everyone is looking at the final position: the Winter that was never played.
+    expect(v.phase.label).toBe("Winter 1901 · Builds")
+    expect(v.powers.find((p) => p.power === "FRA")!.supplyCenters).toBe(5)
+    expect(v.state.units.some((u) => u.power === "FRA" && u.location.province === "bel")).toBe(true)
+    expect(v.state.units.some((u) => u.power === "GER" && u.location.province === "mun")).toBe(true) // draft ignored
+
+    const hist = await getHistory(db, code, phones.England)
+    expect(hist.map((h) => [h.label, h.trigger])).toEqual([
+      ["Spring 1901 · Orders", "all_submitted"],
+      ["Fall 1901 · Orders", "time_limit"],
+      ["Winter 1901 · Builds", null],
+    ])
+    expect(hist[2].record).toBeNull()
+
+    // Nothing more can be ordered, timed or drawn.
+    await expectError(saveDraft(db, code, phones.France, "FRA", []), 409, /game is over/)
+    await expectError(submitOrders(db, code, phones.Germany, "late"), 409, /game is over/)
+    await expectError(setTimer(db, code, phones.Austria, 5), 409)
+    await expectError(recordDraw(db, code, creator), 409, /already over/)
+    expect((await listGames(db))[0]).toMatchObject({ code, status: "finished", result: { kind: "timeLimit", centers: 5 } })
+  })
+
+  it("is a shared win when the top count is tied", async () => {
+    const { code, phones } = await sevenPlayerGame({ timeLimitMinutes: 30 })
+    // France takes Spain in 1901 and ties Russia on 4.
+    await saveDraft(db, code, phones.France, "FRA", [move("mar", "spa")])
+    for (const name of SEVEN) await submitOrders(db, code, phones[name], `s-${name}`)
+    tick(30 * MIN)
+    expect((await getView(db, code, phones.France)).game.result).toEqual({
+      kind: "timeLimit",
+      scope: "power",
+      centers: 4,
+      year: 1901,
+      winners: [
+        { seat: 2, powers: ["FRA"] },
+        { seat: 5, powers: ["RUS"] },
+      ],
+    })
+  })
+
+  it("a Spring that closes on the limit changes no supply centers", async () => {
+    const { code, phones } = await sevenPlayerGame({ timeLimitMinutes: 30 })
+    await saveDraft(db, code, phones.France, "FRA", [move("mar", "spa")])
+    await submitOrders(db, code, phones.France, "f")
+    tick(30 * MIN)
+    const v = await getView(db, code, phones.France)
+    // France is in Spain, but it changes hands only after Fall: Russia's 4 wins.
+    expect(v.state.units.some((u) => u.power === "FRA" && u.location.province === "spa")).toBe(true)
+    expect(v.phase.label).toBe("Fall 1901 · Orders")
+    expect(v.game.result).toEqual({ kind: "timeLimit", scope: "power", centers: 4, year: 1901, winners: [{ seat: 5, powers: ["RUS"] }] })
+  })
+
+  it("tells the player whose order arrives too late that the game is over", async () => {
+    const { code, phones } = await sevenPlayerGame({ standaloneGm: true, timeLimitMinutes: 10 })
+    tick(9 * MIN + 59_000)
+    await saveDraft(db, code, phones.France, "FRA", [move("par", "bur")])
+    await submitOrders(db, code, phones.France, "f")
+    tick(1_000)
+    // Each of these is the first request after the limit, so it is the one that ends the game.
+    await expectError(saveDraft(db, code, phones.England, "ENG", []), 409, /time limit ran out/)
+    const v = await getView(db, code, phones.France)
+    expect(v.game.status).toBe("finished")
+    expect(v.state.units.some((u) => u.power === "FRA" && u.location.province === "bur")).toBe(true) // locked in just in time
+
+    for (const late of [
+      (code: string, phones: Record<string, Credentials>) => submitOrders(db, code, phones.England, "late"),
+      (code: string, phones: Record<string, Credentials>) => setTimer(db, code, phones.GM, 5),
+      (code: string, phones: Record<string, Credentials>) => extendTimer(db, code, phones.GM),
+      (code: string, phones: Record<string, Credentials>) => cancelTimer(db, code, phones.GM),
+    ]) {
+      const g = await sevenPlayerGame({ standaloneGm: true, timeLimitMinutes: 10 })
+      tick(10 * MIN)
+      await expectError(late(g.code, g.phones), 409, /time limit ran out/)
+      expect((await getView(db, g.code, {})).game.result).toMatchObject({ kind: "timeLimit" })
+    }
+  })
+
+  it("says the game is over, not to order again, to a phone still on the phase the limit closed", async () => {
+    const { code, phones } = await sevenPlayerGame({ timeLimitMinutes: 10 })
+    const stale = (await getView(db, code, phones.France)).phase.id
+    tick(10 * MIN)
+    // Someone else's phone ends the game. France's phone has not refreshed, and still names Spring 1901.
+    expect((await getView(db, code, phones.England)).game.status).toBe("finished")
+    await expectError(saveDraft(db, code, phones.France, "FRA", [move("par", "bur")], stale), 409, /^The game is over\.$/)
+    await expectError(submitOrders(db, code, phones.France, "late", stale), 409, /^The game is over\.$/)
+  })
+
+  it("a Fall that dislodges a unit is finished too: nobody retreats, and the centers it won count", async () => {
+    // Fall 1901, everyone on their home centers. France can walk into Belgium; Germany can take Warsaw from Russia.
+    const army = (power: Power, province: string) => ({ power, type: "A" as const, location: { province } })
+    const { code, creatorToken } = await createGame(db, {
+      name: "Dislodged",
+      playerCount: 7,
+      participants: sevenSeats,
+      timeLimitMinutes: 60,
+      custom: { year: 1901, season: "fall", units: [army("FRA", "pic"), army("GER", "pru"), army("GER", "sil"), army("RUS", "war")], owners: newGame(7).owners },
+    })
+    const creator = { creatorToken }
+    const start = await getView(db, code, creator)
+    const phone = async (name: string) => {
+      const token = await issueJoinToken(db, code, creator, start.participants.find((p) => p.name === name)!.id, false)
+      return { deviceToken: (await joinGame(db, code, token)).deviceToken }
+    }
+    const [france, germany, russia] = [await phone("France"), await phone("Germany"), await phone("Russia")]
+    await saveDraft(db, code, france, "FRA", [move("pic", "bel")])
+    await submitOrders(db, code, france, "f")
+    await saveDraft(db, code, germany, "GER", [move("pru", "war"), { kind: "support-move", unit: "sil", from: "pru", to: "war" }])
+    await submitOrders(db, code, germany, "g")
+    tick(60 * MIN)
+
+    const v = await getView(db, code, russia)
+    expect(v.game.status).toBe("finished")
+    // Belgium is France's and Warsaw is Germany's: 4 each, and Russia is down to 3.
+    expect(v.game.result).toEqual({
+      kind: "timeLimit",
+      scope: "power",
+      centers: 4,
+      year: 1901,
+      winners: [
+        { seat: 2, powers: ["FRA"] },
+        { seat: 3, powers: ["GER"] },
+      ],
+    })
+    // The final position agrees with the count: nothing is left dislodged, and the centers have changed hands.
+    expect(v.phase.label).toBe("Winter 1901 · Builds")
+    expect(v.state.dislodged).toEqual([])
+    expect(v.state.units.some((u) => u.power === "RUS")).toBe(false)
+    expect(v.state.owners).toMatchObject({ bel: "FRA", war: "GER" })
+    expect(Object.fromEntries(v.powers.map((p) => [p.power, p.supplyCenters]))).toMatchObject({ FRA: 4, GER: 4, RUS: 3 })
+
+    // History says so too: the retreats nobody had time for are on record, as part of the last turn.
+    const hist = await getHistory(db, code, russia)
+    expect(hist.map((h) => [h.label, h.trigger])).toEqual([
+      ["Fall 1901 · Orders", "time_limit"],
+      ["Fall 1901 · Retreats", "auto"],
+      ["Winter 1901 · Builds", null],
+    ])
+    expect(hist[1].record).toMatchObject({
+      outOfTime: true,
+      retreats: [{ unit: { power: "RUS", location: { province: "war" } }, result: { kind: "disbanded", reason: "no-order" } }],
+    })
+    expect(hist[1].record!.captured).toEqual(expect.arrayContaining([expect.objectContaining({ province: "bel", to: "FRA" }), expect.objectContaining({ province: "war", from: "RUS", to: "GER" })]))
+    // So does the board checklist for the last turn.
+    expect(v.checklist!.steps.map((x) => x.text)).toEqual(
+      expect.arrayContaining(["Remove Russia's A War (disbanded)", "Place a German marker on War", "Place a French marker on Bel"]),
+    )
+    await expectError(submitOrders(db, code, russia, "late"), 409, /game is over/)
+  })
+
+  it("the games list ends a game that ran out of time, though nobody has opened it, and gives the last year played", async () => {
+    const { code, phones } = await sevenPlayerGame({ timeLimitMinutes: 45 })
+    const untimed = await sevenPlayerGame()
+    for (const name of SEVEN) await submitOrders(db, code, phones[name], `s-${name}`)
+    tick(44 * MIN)
+    expect((await listGames(db)).find((g) => g.code === code)).toMatchObject({ status: "active", phase: "Fall 1901 · Orders", year: 1901 })
+    tick(MIN)
+    // Nobody ordered anything in Fall 1901, so the phase never played is Spring 1902. The game is still listed under 1901.
+    const listed = await listGames(db)
+    expect(listed.find((g) => g.code === code)).toMatchObject({ status: "finished", year: 1901, result: { kind: "timeLimit", year: 1901, centers: 4 } })
+    expect((await getView(db, code, {})).phase.label).toBe("Spring 1902 · Orders")
+    expect(listed.find((g) => g.code === untimed.code)).toMatchObject({ status: "active", year: 1901 })
+    // A private game is not listed, so the list leaves it for whoever opens it.
+    const hidden = await createGame(db, { name: "Hidden", playerCount: 7, participants: sevenSeats, private: true, timeLimitMinutes: 5 })
+    tick(5 * MIN)
+    expect((await listGames(db)).some((g) => g.code === hidden.code)).toBe(false)
+    expect((await getView(db, hidden.code, {})).game.status).toBe("finished")
+  })
+
+  it("a draw can't be recorded once time has run out, even if nobody has looked since", async () => {
+    const { code, creator } = await sevenPlayerGame({ timeLimitMinutes: 10 })
+    tick(9 * MIN)
+    const early = await sevenPlayerGame({ timeLimitMinutes: 10 })
+    await recordDraw(db, early.code, early.creator)
+    expect((await getView(db, early.code, {})).game.result).toEqual({ kind: "draw" })
+    tick(60 * MIN)
+    // The drawn game stays a draw: its limit means nothing once it is over.
+    expect((await getView(db, early.code, {})).game.result).toEqual({ kind: "draw" })
+    await expectError(recordDraw(db, code, creator), 409, /already over/)
+    expect((await getView(db, code, {})).game.result).toMatchObject({ kind: "timeLimit" })
+  })
+
+  it("when the phase timer and the game both ran out, takes them in the order they happened", async () => {
+    // The timer first (at 5 minutes), then the game (at 20) during the phase that followed.
+    const a = await sevenPlayerGame({ standaloneGm: true, timeLimitMinutes: 20 })
+    await setTimer(db, a.code, a.phones.GM, 5)
+    tick(25 * MIN)
+    expect((await getView(db, a.code, {})).game.status).toBe("finished")
+    expect((await getHistory(db, a.code, {})).map((h) => [h.label, h.trigger])).toEqual([
+      ["Spring 1901 · Orders", "timer_expired"],
+      ["Fall 1901 · Orders", "time_limit"],
+      ["Spring 1902 · Orders", null],
+    ])
+
+    // The game first (at 20 minutes): the phase closes once, with the game. Its timer (at 30) never fires.
+    const b = await sevenPlayerGame({ standaloneGm: true, timeLimitMinutes: 20 })
+    await setTimer(db, b.code, b.phones.GM, 30)
+    tick(45 * MIN)
+    expect((await getView(db, b.code, {})).game.status).toBe("finished")
+    expect((await getHistory(db, b.code, {})).map((h) => [h.label, h.trigger])).toEqual([
+      ["Spring 1901 · Orders", "time_limit"],
+      ["Fall 1901 · Orders", null],
+    ])
+  })
+
+  it("ends the game once, however many phones ask at the same moment", async () => {
+    const { code, phones } = await sevenPlayerGame({ timeLimitMinutes: 10 })
+    tick(10 * MIN)
+    const views = await Promise.all(SEVEN.map((name) => getView(db, code, phones[name])))
+    expect(new Set(views.map((v) => v.phase.id)).size).toBe(1)
+    expect(views.every((v) => v.game.status === "finished")).toBe(true)
+    expect(await getHistory(db, code, {})).toHaveLength(2)
+  })
+
+  it("a win in the last phase is still a win", async () => {
+    // Fall, France on 17 centers with an army next to Belgium.
+    const seventeen = ["par", "bre", "mar", "spa", "por", "lon", "edi", "lvp", "mun", "kie", "ber", "den", "hol", "tun", "rom", "nap", "ven"]
+    const { code, creatorToken } = await createGame(db, {
+      name: "Close",
+      playerCount: 7,
+      participants: sevenSeats,
+      timeLimitMinutes: 60,
+      custom: {
+        year: 1905,
+        season: "fall",
+        units: [
+          { power: "FRA", type: "A", location: { province: "pic" } },
+          { power: "RUS", type: "A", location: { province: "mos" } },
+        ],
+        owners: { ...Object.fromEntries(seventeen.map((sc) => [sc, "FRA" as const])), mos: "RUS" },
+      },
+    })
+    const creator = { creatorToken }
+    const v = await getView(db, code, creator)
+    const token = await issueJoinToken(db, code, creator, v.participants.find((p) => p.name === "France")!.id, false)
+    const france = { deviceToken: (await joinGame(db, code, token)).deviceToken }
+    await saveDraft(db, code, france, "FRA", [move("pic", "bel")])
+    await submitOrders(db, code, france, "f")
+    tick(60 * MIN)
+    const over = await getView(db, code, creator)
+    expect(over.game.status).toBe("finished")
+    expect(over.game.result).toEqual({ kind: "victory", seat: 2, powers: ["FRA"] })
+  })
+})
 
 describe("listing games", () => {
   it("lists started games for anyone, in progress first and newest first, without lobbies", async () => {
