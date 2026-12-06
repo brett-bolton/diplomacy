@@ -30,6 +30,7 @@ export function PhaseHeader({
     el.classList.add("flash")
   }, [label])
 
+  // The phase label is 24px, not the 26px title step: at 26px "Spring 1901 · Orders" no longer fits beside a running timer on a 375px phone.
   const tone = left === null ? "" : left === 0 || left < 60 ? "text-danger" : left < 300 ? "text-warning" : "text-text"
   const who = view.me.powers.map(powerName).join(" & ")
 
@@ -38,12 +39,12 @@ export function PhaseHeader({
       <div className="min-w-0">
         {viewing ? (
           <>
-            <p className="truncate text-[11px] uppercase tracking-[0.16em] text-text-3">Current: {label}</p>
+            <p className="eyebrow truncate">Current: {label}</p>
             <p className="truncate font-display text-[24px] font-semibold leading-tight">Viewing {viewing}</p>
           </>
         ) : (
           <>
-            <p className="truncate text-[11px] uppercase tracking-[0.16em] text-text-3">
+            <p className="eyebrow truncate">
               {who ? `${who} · ` : ""}
               {view.game.name} · {view.game.code}
             </p>
@@ -54,11 +55,11 @@ export function PhaseHeader({
       {left !== null && !viewing ? (
         <div className={`shrink-0 text-right tabular-nums ${tone}`} aria-live="polite">
           {left === 0 ? (
-            <span className="text-[15px] italic">Time&apos;s up — adjudicating</span>
+            <span className="text-sm italic">Time&apos;s up. Adjudicating…</span>
           ) : (
             <>
               <span className="block font-display text-[26px] leading-none">{formatClock(left)}</span>
-              <span className="block text-[13px] italic text-text-2">until orders close</span>
+              <span className="block text-xs italic text-text-2">until orders close</span>
             </>
           )}
         </div>

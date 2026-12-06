@@ -136,9 +136,9 @@ function Flag({ power, size }: { power: Power; size: string }) {
 function Seal({ size }: { size: string }) {
   return (
     <svg viewBox="0 0 30 30" className={`${size} shrink-0`} aria-hidden>
-      <circle cx="15" cy="15" r="13" fill="#7d2620" />
-      <circle cx="15" cy="15" r="9" fill="none" stroke="#efdcd5" strokeWidth="1.4" />
-      <path d="M10.5 15.5l3 3 6-7" fill="none" stroke="#fbf3e6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="15" cy="15" r="13" className="fill-accent" />
+      <circle cx="15" cy="15" r="9" fill="none" className="stroke-accent-text" strokeOpacity="0.7" strokeWidth="1.4" />
+      <path d="M10.5 15.5l3 3 6-7" fill="none" className="stroke-accent-text" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
 }
@@ -184,7 +184,7 @@ export function TvLobby({ view }: { view: LobbyView }) {
   return (
     <main className="min-h-dvh bg-bg px-[4vw] py-[4vh] text-text">
       <header className="border-b-2 border-text pb-[1.1em] shadow-[0_5px_0_-3px_var(--text)]">
-        <p className="text-[clamp(0.75rem,0.95vw,1.25rem)] uppercase tracking-[0.18em] text-text-2">
+        <p className="eyebrow text-[clamp(0.75rem,0.95vw,1.25rem)]">
           {view.game.name} · {view.game.code}
         </p>
         <h1 className="font-display text-[clamp(2rem,3.4vw,4.75rem)] font-semibold leading-tight">Waiting for players</h1>
@@ -197,7 +197,7 @@ export function TvLobby({ view }: { view: LobbyView }) {
           <li key={m.id} className="flex items-baseline justify-between gap-4 border-b border-line py-[0.5em]">
             <span className="font-display font-semibold">{m.name}</span>
             <span className="italic text-text-2">
-              {m.powers.length ? m.powers.map(powerName).join(" + ") : m.plays ? "—" : "game master"}
+              {m.powers.length ? m.powers.map(powerName).join(" + ") : m.plays ? "No power yet" : "game master"}
             </span>
           </li>
         ))}
@@ -217,12 +217,13 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
   const tv = !embedded
   // Sizes that read from across a room on a TV, and stay normal on a phone.
   const t = {
-    title: tv ? "text-[clamp(2rem,3.4vw,4.75rem)]" : "text-2xl",
+    title: tv ? "text-[clamp(2rem,3.4vw,4.75rem)]" : "text-[26px]",
     banner: tv ? "text-[clamp(1.3rem,2vw,2.75rem)]" : "text-lg",
-    timer: tv ? "text-[clamp(2.5rem,4.6vw,6.25rem)]" : "text-3xl",
-    head: tv ? "text-[clamp(1rem,1.35vw,1.8rem)]" : "text-[15px]",
-    row: tv ? "text-[clamp(1rem,1.5vw,2rem)]" : "text-[16px]",
-    small: tv ? "text-[clamp(0.75rem,0.95vw,1.25rem)]" : "text-[12px]",
+    timer: tv ? "text-[clamp(2.5rem,4.6vw,6.25rem)]" : "text-[26px]",
+    head: tv ? "text-[clamp(1rem,1.35vw,1.8rem)]" : "text-sm",
+    row: tv ? "text-[clamp(1rem,1.5vw,2rem)]" : "text-base",
+    // The eyebrow and the rubrics: their own size on a phone, scaled up for a TV.
+    small: tv ? "text-[clamp(0.75rem,0.95vw,1.25rem)]" : "",
     flag: tv ? "h-[0.75em] w-[1.05em]" : "h-3 w-4",
     seal: tv ? "h-[1.1em] w-[1.1em]" : "h-5 w-5",
   }
@@ -280,7 +281,7 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
       <button className="h-11 w-11 shrink-0 rounded-sm border border-line-strong bg-surface font-display text-lg disabled:opacity-40" onClick={() => go(pos - 1)} disabled={pos === 0} aria-label="Earlier turn">
         ‹
       </button>
-      <div className="relative flex min-w-0 gap-1.5 overflow-x-auto py-0.5 [scrollbar-width:none]" role="group" aria-label="Turns">
+      <div className="relative flex min-w-0 gap-1.5 overflow-x-auto p-1 [scrollbar-width:none]" role="group" aria-label="Turns">
         {turns.map((tr, i) => (
           <button
             key={tr.id}
@@ -317,7 +318,7 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
   const banner = shown ? (
     <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-center p-[1.2vw]">
       <p
-        className={`border border-text bg-surface px-[1.2em] py-[0.3em] font-display font-semibold text-text shadow-[0_0_0_3px_var(--surface),0_0_0_4px_var(--text),0_8px_24px_rgb(0_0_0/0.25)] ${t.banner}`}
+        className={`border border-text bg-surface px-[1.2em] py-[0.3em] font-display font-semibold text-text shadow-[0_0_0_3px_var(--surface),0_0_0_4px_var(--text),0_8px_24px_var(--shadow)] ${t.banner}`}
         role="status"
       >
         {shown.when} · {BANNER[shown.kind]}
@@ -329,7 +330,7 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
     <header className="border-b-2 border-text pb-[1.1em] shadow-[0_5px_0_-3px_var(--text)]">
       <div className="flex items-end justify-between gap-4">
         <div className="min-w-0">
-          <p className={`uppercase tracking-[0.2em] text-text-3 ${t.small}`}>
+          <p className={`eyebrow ${t.small}`}>
             {view.game.name} · game {view.game.code}
             {tv && host ? <span className="normal-case italic tracking-normal"> · watch at {host}</span> : null}
           </p>
@@ -351,7 +352,7 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
     </header>
   )
 
-  const rubric = `font-semibold uppercase tracking-[0.2em] text-text-3 ${t.small}`
+  const rubric = `rubric ${t.small}`
 
   const waiting =
     !finished && required.length ? (
@@ -443,11 +444,11 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
           <div className="flex items-center justify-between gap-2">
             <h2 className={rubric}>Turns</h2>
             <span className="flex gap-1">
-              <Button variant="ghost" className="min-h-8 px-2 text-sm" onClick={theme.toggle}>
+              <Button variant="ghost" className="px-2 text-sm" onClick={theme.toggle}>
                 {theme.theme === "night" ? "Day" : "Night"}
               </Button>
               {fullscreen.supported ? (
-                <Button variant="ghost" className="min-h-8 px-2 text-sm" onClick={fullscreen.toggle}>
+                <Button variant="ghost" className="px-2 text-sm" onClick={fullscreen.toggle}>
                   {fullscreen.on ? "Exit fullscreen" : "Fullscreen"}
                 </Button>
               ) : null}
@@ -458,7 +459,7 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
         {boardCard}
         <section className="mt-auto space-y-[0.6em] border-t-2 border-text pt-[0.9em]">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 className={rubric}>Supply centres</h2>
+            <h2 className={rubric}>Supply centers</h2>
             <span className={`italic text-text-2 ${t.small}`}>{shown ? "as they stand now · " : ""}18 to win</span>
           </div>
           {/* Always the standings now, like the heading above: not the earlier turn the map may be showing. */}

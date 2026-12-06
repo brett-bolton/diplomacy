@@ -2,10 +2,9 @@
 
 import { useState } from "react"
 import { LISTED_HINT, PRIVATE_HINT } from "@/ui/BoardSetting"
-import { Card, HomeLink } from "@/ui/kit"
+import { Card, HomeLink, Segmented, inputCls } from "@/ui/kit"
 import { NewGameLobby } from "@/ui/NewGameLobby"
 import { NewGameNames } from "@/ui/NewGameNames"
-import { Segmented, inputCls } from "@/ui/NewGameParts"
 
 export default function NewGame() {
   const [name, setName] = useState("")
@@ -52,7 +51,7 @@ export default function NewGame() {
         />
         <p className="text-xs text-text-3">
           {mode === "names"
-            ? "You name the player for each empire now. Each person gets their own link, as a QR code or sent by text or email."
+            ? "You name the player for each power now. Each person gets their own link, as a QR code or sent by text or email."
             : "You share one link or QR code with the group. People join and enter their names, then the powers are handed out."}
         </p>
       </Card>
@@ -63,7 +62,7 @@ export default function NewGame() {
     <main className="safe-top safe-bottom mx-auto w-full max-w-md flex-1 space-y-4 px-4 py-8 lg:max-w-5xl lg:px-6 lg:py-12">
       <div>
         <HomeLink className="-mt-4" />
-        <h1 className="font-display text-[30px] font-semibold leading-tight">New game</h1>
+        <h1 className="font-display text-3xl font-semibold leading-tight">New game</h1>
       </div>
       {mode === "names" ? <NewGameNames common={common} head={head} /> : <NewGameLobby common={common} head={head} />}
     </main>

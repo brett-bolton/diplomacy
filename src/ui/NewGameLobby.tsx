@@ -5,9 +5,9 @@
 
 import { useState, type ReactNode } from "react"
 import type { LobbySettings } from "@/server/schema"
-import { Card } from "./kit"
+import { Card, FieldError, Segmented, focusFirstInvalid, inputCls } from "./kit"
 import { FormWithSummary, Unset } from "./layout"
-import { BoardChoice, CountPicker, CreateButton, FieldError, Segmented, countHint, focusFirstInvalid, inputCls, type CommonFields } from "./NewGameParts"
+import { BoardChoice, CountPicker, CreateButton, countHint, type CommonFields } from "./NewGameParts"
 
 export const ASSIGNMENT_HINTS: Record<LobbySettings["assignment"], string> = {
   pick: "Each player claims an open power on their phone. You can still move people around before you start.",
@@ -90,7 +90,7 @@ export function NewGameLobby({ common, head }: { common: CommonFields; head: Rea
               aria-label="Your name"
               aria-invalid={marking && nameMissing ? true : undefined}
             />
-            {marking && nameMissing ? <FieldError>Enter your name</FieldError> : null}
+            {marking && nameMissing ? <FieldError>Enter your name.</FieldError> : null}
           </>
         ) : null}
         <p className="text-xs text-text-3">

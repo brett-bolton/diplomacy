@@ -29,14 +29,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-dvh flex flex-col">
         {children}
         {/* The map artwork is CC BY-SA 3.0 and must be credited (see LICENSE-map.md). Shown only on pages that draw the map: see .map-credit in globals.css. */}
-        <footer className="map-credit flex min-h-7 shrink-0 items-center justify-center px-4 pb-[env(safe-area-inset-bottom)] text-center text-[12px] italic text-text-3">
+        <footer className="map-credit flex min-h-7 shrink-0 items-center justify-center px-4 pb-[env(safe-area-inset-bottom)] text-center text-xs italic text-text-3">
           <p>
             Map:{" "}
-            <a href="https://commons.wikimedia.org/wiki/File:Diplomacy.svg" target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">
+            <a href="https://commons.wikimedia.org/wiki/File:Diplomacy.svg" target="_blank" rel="noreferrer" className="underline underline-offset-[3px]">
               Martin Asal
             </a>
             ,{" "}
-            <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">
+            <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noreferrer" className="underline underline-offset-[3px]">
               CC BY-SA 3.0
             </a>{" "}
             (Wikimedia Commons), adapted

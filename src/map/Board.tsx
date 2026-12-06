@@ -377,7 +377,7 @@ export function Board({ units, owners, dislodged = [], orders = [], highlight, o
           −
         </button>
         {box.w < FULL.w ? (
-          <button className={`${ZOOM_BTN} text-[12px] italic`} onClick={() => setBox(FULL)} aria-label="Show whole map">
+          <button className={`${ZOOM_BTN} text-xs italic`} onClick={() => setBox(FULL)} aria-label="Show whole map">
             All
           </button>
         ) : null}
@@ -415,12 +415,12 @@ export function CenterCounts({ owners, large = false }: { owners: Record<Provinc
         return (
           <li key={p} className={`flex items-center ${large ? "gap-[0.5vw]" : "gap-1"} ${n === 0 ? "opacity-40" : ""}`} aria-hidden>
             <span
-              className={`flex shrink-0 items-center justify-center rounded-[3px] border-[1.5px] font-sans font-bold leading-none ring-1 ring-text-3 ${large ? "h-[clamp(1.1rem,1.5vw,2rem)] w-[clamp(1.1rem,1.5vw,2rem)] text-[clamp(0.7rem,0.95vw,1.25rem)]" : "h-[18px] w-[18px] text-[11px]"}`}
+              className={`flex shrink-0 items-center justify-center rounded-sm border-[1.5px] font-sans font-bold leading-none ring-1 ring-text-3 ${large ? "h-[clamp(1.1rem,1.5vw,2rem)] w-[clamp(1.1rem,1.5vw,2rem)] text-[clamp(0.7rem,0.95vw,1.25rem)]" : "h-[18px] w-[18px] text-[11px]"}`}
               style={{ background: c.fill, borderColor: c.stroke, color: c.text }}
             >
               {NAMES[p][0]}
             </span>
-            <span className={`font-display tabular-nums ${large ? "text-[clamp(1.4rem,2.1vw,2.8rem)] leading-none" : "text-[15px] font-semibold"}`}>{n}</span>
+            <span className={`font-display tabular-nums ${large ? "text-[clamp(1.4rem,2.1vw,2.8rem)] leading-none" : "text-sm font-semibold"}`}>{n}</span>
           </li>
         )
       })}

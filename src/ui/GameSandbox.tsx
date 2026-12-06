@@ -14,7 +14,7 @@ import { POWERS, locKey, type Power, type ProvinceId, type Unit } from "@/engine
 import { POWER_COLORS } from "@/map/colors"
 import { Board, type DrawnOrder } from "@/map/Board"
 import { drawnForRecord, Results } from "./HistoryView"
-import { Button, Card, Sheet } from "./kit"
+import { Button, Card, Segmented, Sheet } from "./kit"
 import { MapLayout } from "./layout"
 import { AdjustmentEditor, reachText, RetreatEditor, toDrawn, UnitSheet } from "./OrdersPanel"
 import { orderPlain, powerName, unitLabelFull, unitName, type AnyOrder } from "./text"
@@ -34,7 +34,7 @@ export function sandboxLabel(s: Pick<GameState, "year" | "season" | "phase">): s
 function PowerHeading({ power, note }: { power: Power; note?: string }) {
   const c = POWER_COLORS[power]
   return (
-    <p className="flex min-h-8 items-center gap-2">
+    <p className="flex items-center gap-2 py-1">
       <span className="h-3.5 w-3.5 rounded-full border" style={{ background: c.fill, borderColor: c.stroke }} aria-hidden />
       <span className="font-semibold">{powerName(power)}</span>
       {note ? <span className="text-xs text-text-3">{note}</span> : null}
@@ -107,17 +107,15 @@ export function GameSandbox({ game, myOrders, intro }: { game: GameState; myOrde
                 Edit orders
               </Button>
             </div>
-            <div className="flex gap-1.5">
-              {(["orders", "result"] as const).map((k) => (
-                <button
-                  key={k}
-                  onClick={() => setShow(k)}
-                  className={`min-h-10 flex-1 rounded-sm border text-[15px] ${show === k ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}
-                >
-                  {k === "orders" ? "Orders" : "Result"}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              label="Show on the map"
+              options={[
+                { value: "orders" as const, label: "Orders" },
+                { value: "result" as const, label: "Result" },
+              ]}
+              value={show}
+              onChange={setShow}
+            />
           </>
         }
         map={
@@ -140,7 +138,7 @@ export function GameSandbox({ game, myOrders, intro }: { game: GameState; myOrde
         {next.result ? (
           <Card className="p-4">
             <p className="font-semibold">{next.result.kind === "victory" ? `${next.result.powers.map(powerName).join(", ")} would win the game` : "The game would end in a draw"}</p>
-            <p className="text-sm text-text-2">Use Reset Board to start again from the real game.</p>
+            <p className="text-sm text-text-2">Reset the board to start again from the real game.</p>
           </Card>
         ) : (
           <>
@@ -207,7 +205,7 @@ export function GameSandbox({ game, myOrders, intro }: { game: GameState; myOrde
       {state.phase === "movement"
         ? movementPowers.map((p) => (
             <Card key={p} className="p-3">
-              <PowerHeading power={p} note={unplayed.has(p) ? "not played — holds" : undefined} />
+              <PowerHeading power={p} note={unplayed.has(p) ? "not played, holds" : undefined} />
               <div className="mt-1 space-y-1.5">
                 {units
                   .filter((u) => u.power === p)
@@ -215,7 +213,7 @@ export function GameSandbox({ game, myOrders, intro }: { game: GameState; myOrde
                     const o = orderFor(u)
                     if (unplayed.has(p)) {
                       return (
-                        <div key={u.location.province} className="rounded-xl border border-line px-3 py-2">
+                        <div key={u.location.province} className="rounded-sm border border-line px-3 py-2">
                           <span className="block font-medium">{unitLabelFull(u)}</span>
                           <span className="block text-sm text-text-2">Holds</span>
                         </div>
@@ -225,7 +223,7 @@ export function GameSandbox({ game, myOrders, intro }: { game: GameState; myOrde
                     return (
                       <button
                         key={u.location.province}
-                        className={`block w-full rounded-xl border px-3 py-2 text-left ${o ? "border-success bg-success-soft" : "border-line bg-surface hover:bg-surface-2"}`}
+                        className={`block w-full rounded-sm border px-3 py-2 text-left ${o ? "border-success bg-success-soft" : "border-line bg-surface hover:bg-surface-2"}`}
                         onClick={() => picker.select(u.location.province)}
                         aria-label={`${unitLabelFull(u)}: ${o ? orderPlain(o, units) : "holds"}`}
                       >
@@ -260,7 +258,7 @@ export function GameSandbox({ game, myOrders, intro }: { game: GameState; myOrde
         : null}
 
       <div className="grid grid-cols-2 gap-2">
-        <Button onClick={resetBoard}>Reset Board</Button>
+        <Button onClick={resetBoard}>Reset board</Button>
         <Button disabled={!hasOrders} onClick={() => setOrders({})}>
           Clear orders
         </Button>

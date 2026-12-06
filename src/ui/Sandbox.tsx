@@ -17,7 +17,7 @@ import { Board } from "@/map/Board"
 import { CenterOwners } from "./CenterOwners"
 import { sandboxLabel } from "./GameSandbox"
 import { drawnForRecord, Results } from "./HistoryView"
-import { Button, Card, Choice, ErrorText, Sheet } from "./kit"
+import { Button, Card, Choice, ErrorText, Segmented, Sheet, inputCls } from "./kit"
 import { MapLayout } from "./layout"
 import { AdjustmentEditor, RetreatEditor, toDrawn, UnitSheet, reachText } from "./OrdersPanel"
 import { decodeScenario, EMPTY_SCENARIO, encodeScenario, scenarioState, validAdjustments, type Scenario, type ScenarioSeason } from "./scenario"
@@ -29,10 +29,10 @@ type Outcome = { records: PhaseRecord[]; next: GameState; dropped: string[] }
 type Retreat = { state: GameState; orders: Partial<Record<Power, RetreatOrder[]>> }
 
 const NO_CLOSED = new Set<ProvinceId>()
-const SEASONS: { id: ScenarioSeason; label: string }[] = [
-  { id: "spring", label: "Spring" },
-  { id: "fall", label: "Fall" },
-  { id: "winter", label: "Winter" },
+const SEASONS: { value: ScenarioSeason; label: string }[] = [
+  { value: "spring", label: "Spring" },
+  { value: "fall", label: "Fall" },
+  { value: "winter", label: "Winter" },
 ]
 
 function unitChoices(province: ProvinceId): { label: string; type: UnitType; coast?: Coast }[] {
@@ -182,17 +182,15 @@ export function Sandbox() {
                 Edit orders
               </Button>
             </div>
-            <div className="flex gap-1.5">
-              {(["orders", "result"] as const).map((k) => (
-                <button
-                  key={k}
-                  onClick={() => setShow(k)}
-                  className={`min-h-10 flex-1 rounded-sm border text-[15px] ${show === k ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}
-                >
-                  {k === "orders" ? "Orders" : "Result"}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              label="Show on the map"
+              options={[
+                { value: "orders" as const, label: "Orders" },
+                { value: "result" as const, label: "Result" },
+              ]}
+              value={show}
+              onChange={setShow}
+            />
           </>
         }
         map={
@@ -223,7 +221,7 @@ export function Sandbox() {
                   {r.movement.dislodged.map((d) => (
                     <li key={locKey(d.unit.location)}>
                       {powerName(d.unit.power)}&apos;s {unitLabelFull(d.unit)}:{" "}
-                      {d.retreatOptions.length ? `retreat to ${d.retreatOptions.map((l) => placeName(l)).join(", ")}, or disband` : "nowhere to go — disbanded"}
+                      {d.retreatOptions.length ? `retreat to ${d.retreatOptions.map((l) => placeName(l)).join(", ")}, or disband` : "nowhere to go, disbanded"}
                     </li>
                   ))}
                 </ul>
@@ -283,7 +281,7 @@ export function Sandbox() {
       >
         {POWERS.filter((p) => rs.dislodged.some((d) => d.unit.power === p)).map((p) => (
           <Card key={p} className="space-y-2 p-3">
-            <p className="flex min-h-8 items-center gap-2">
+            <p className="flex items-center gap-2 py-1">
               <PowerDot power={p} />
               <span className="font-semibold">{powerName(p)}</span>
             </p>
@@ -334,28 +332,21 @@ export function Sandbox() {
           <Card className="flex items-center gap-3 p-3">
             <label className="flex items-center gap-2 text-sm text-text-2">
               Year
-              <input
-                inputMode="numeric"
-                aria-label="Year"
-                value={year}
-                onChange={(e) => {
-                  const n = Number(e.target.value.replace(/\D/g, ""))
-                  if (n <= 2100) update({ year: n || 1901 })
-                }}
-                className="min-h-10 w-[4.5rem] rounded-lg border border-line bg-surface px-2 text-text"
-              />
+              <span className="block w-[4.5rem] text-text">
+                <input
+                  inputMode="numeric"
+                  aria-label="Year"
+                  value={year}
+                  onChange={(e) => {
+                    const n = Number(e.target.value.replace(/\D/g, ""))
+                    if (n <= 2100) update({ year: n || 1901 })
+                  }}
+                  className={inputCls}
+                />
+              </span>
             </label>
-            <div className="ml-auto flex gap-1" role="group" aria-label="Season">
-              {SEASONS.map((s) => (
-                <button
-                  key={s.id}
-                  aria-pressed={season === s.id}
-                  onClick={() => update({ season: s.id })}
-                  className={`min-h-10 rounded-sm border px-3 text-[15px] ${season === s.id ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}
-                >
-                  {s.label}
-                </button>
-              ))}
+            <div className="min-w-0 flex-1">
+              <Segmented label="Season" options={SEASONS} value={season} onChange={(s) => update({ season: s })} />
             </div>
           </Card>
         </>
@@ -392,7 +383,7 @@ export function Sandbox() {
         return (
           <Card key={p} className={`p-3 ${active === p ? "ring-2 ring-accent" : ""}`}>
             <div className="flex items-center gap-2">
-              <button className="flex min-h-10 min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setActive(p)} aria-pressed={active === p} aria-label={`Place units for ${powerName(p)}`}>
+              <button className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setActive(p)} aria-pressed={active === p} aria-label={`Place units for ${powerName(p)}`}>
                 <PowerDot power={p} />
                 <span className="min-w-0">
                   <span className="block font-semibold leading-tight">{powerName(p)}</span>
@@ -404,7 +395,7 @@ export function Sandbox() {
               </button>
               <Button
                 variant="ghost"
-                className="min-h-9 text-sm"
+                className="px-2 text-sm"
                 aria-label={`Add a ${powerName(p)} unit`}
                 onClick={() => {
                   setActive(p)
@@ -413,21 +404,21 @@ export function Sandbox() {
               >
                 Add unit
               </Button>
-              <button className="min-h-9 rounded-lg px-2 text-sm text-text-3 hover:bg-surface-2" onClick={() => removePower(p)} aria-label={`Remove ${powerName(p)}`}>
+              <Button variant="ghost" className="min-w-11 px-2 text-sm" onClick={() => removePower(p)} aria-label={`Remove ${powerName(p)}`}>
                 ✕
-              </button>
+              </Button>
             </div>
             {mine.length === 0 ? <p className="px-1 pt-1 text-sm text-text-3">No units yet.</p> : null}
             <div className="mt-1 space-y-1.5">
               {mine.map((u) => {
                 const remove = (
-                  <button className="min-h-9 rounded-lg px-2 text-sm text-text-3 hover:bg-surface-2" onClick={() => removeUnit(u.location.province)} aria-label={`Remove ${unitLabelFull(u)}`}>
+                  <Button variant="ghost" className="-my-1 -mr-2 min-w-11 px-2 text-sm" onClick={() => removeUnit(u.location.province)} aria-label={`Remove ${unitLabelFull(u)}`}>
                     ✕
-                  </button>
+                  </Button>
                 )
                 if (winter) {
                   return (
-                    <div key={u.location.province} className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2">
+                    <div key={u.location.province} className="flex items-center gap-2 rounded-sm border border-line bg-surface px-3 py-2">
                       <span className="min-w-0 flex-1 font-medium">{unitLabelFull(u)}</span>
                       {remove}
                     </div>
@@ -436,7 +427,7 @@ export function Sandbox() {
                 const o = orderFor(u.location.province)
                 const options = legalOrderOptions(units, u.location.province, { closed: NO_CLOSED })
                 return (
-                  <div key={u.location.province} className={`flex items-center gap-2 rounded-xl border px-3 py-2 ${o ? "border-success bg-success-soft" : "border-line bg-surface"}`}>
+                  <div key={u.location.province} className={`flex items-center gap-2 rounded-sm border px-3 py-2 ${o ? "border-success bg-success-soft" : "border-line bg-surface"}`}>
                     <button
                       className="min-w-0 flex-1 text-left"
                       onClick={() => picker.select(u.location.province)}
@@ -472,7 +463,7 @@ export function Sandbox() {
           ) : null}
           {adjusting.map((p) => (
             <Card key={p} className="space-y-2 p-3">
-              <p className="flex min-h-8 items-center gap-2">
+              <p className="flex items-center gap-2 py-1">
                 <PowerDot power={p} />
                 <span className="font-semibold">{powerName(p)}</span>
               </p>
@@ -577,11 +568,11 @@ function AddUnit({
   return (
     <div className="space-y-3">
       {preset ? (
-        <p className="text-[15px]">{PROVINCES[preset].name}</p>
+        <p className="text-sm">{PROVINCES[preset].name}</p>
       ) : (
         <select
           aria-label="Province"
-          className="min-h-11 w-full rounded-xl border border-line bg-surface px-3"
+          className={inputCls}
           value={province}
           onChange={(e) => {
             setProvince(e.target.value)

@@ -17,21 +17,21 @@ export function ChecklistBanner({ view, code, onChanged }: { view: GameView; cod
 
   return (
     <Card className="border-accent/40 p-4">
-      <button className="flex w-full items-center justify-between gap-3 text-left" onClick={() => setOpen((o) => !o)}>
+      <button className="flex w-full items-center justify-between gap-3 text-left" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <span>
           <span className="block font-display text-lg font-semibold">Update the board</span>
           <span className="block text-sm text-text-2">
             {list.label} · {done} of {list.steps.length} done
           </span>
         </span>
-        <span className="text-sm text-accent">{open ? "Hide" : "Show"}</span>
+        <span className="text-sm text-accent underline underline-offset-[3px]">{open ? "Hide" : "Show"}</span>
       </button>
       {open ? (
         <>
           <ol className="mt-3 space-y-0.5">
             {list.steps.map((s, i) => (
               <li key={i}>
-                <label className={`flex min-h-11 items-center gap-3 rounded-lg px-1 ${canTick ? "cursor-pointer" : ""}`}>
+                <label className={`flex min-h-11 items-center gap-3 rounded-sm px-1 ${canTick ? "cursor-pointer" : ""}`}>
                   {canTick ? (
                   <input
                     type="checkbox"
@@ -53,7 +53,7 @@ export function ChecklistBanner({ view, code, onChanged }: { view: GameView; cod
                       {isTicked(i) ? "✓" : "•"}
                     </span>
                   )}
-                  <span className={`text-[15px] ${isTicked(i) ? "text-text-3 line-through" : ""}`}>{s.text}</span>
+                  <span className={`text-sm ${isTicked(i) ? "text-text-3 line-through" : ""}`}>{s.text}</span>
                 </label>
               </li>
             ))}

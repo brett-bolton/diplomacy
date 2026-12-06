@@ -6,7 +6,7 @@ import Link from "next/link"
 import { useEffect, useState } from "react"
 import type { GameListing } from "@/server/games"
 import { api } from "./api"
-import { Card, ErrorText } from "./kit"
+import { Card, ErrorText, Loading, linkCls } from "./kit"
 import { powerName } from "./text"
 
 function detail(g: GameListing): string {
@@ -35,7 +35,7 @@ function Section({ title, games }: { title: string; games: GameListing[] }) {
                 <span className="block truncate font-medium">{g.name}</span>
                 <span className="block truncate text-sm text-text-2">{detail(g)}</span>
               </span>
-              <span className="shrink-0 text-xl text-text-3" aria-hidden>
+              <span className="shrink-0 text-lg text-text-3" aria-hidden>
                 ›
               </span>
             </Link>
@@ -43,7 +43,7 @@ function Section({ title, games }: { title: string; games: GameListing[] }) {
         ))}
       </ul>
       {games.length > shown.length ? (
-        <button type="button" className="py-1 text-sm text-accent underline underline-offset-[3px]" onClick={() => setAll(true)}>
+        <button type="button" className={linkCls} onClick={() => setAll(true)}>
           Show all {games.length}
         </button>
       ) : null}
@@ -66,7 +66,7 @@ export function GameList() {
     <Card className="p-5">
       <h2 className="font-display text-lg font-semibold">Games</h2>
       <p className="mt-1 text-sm text-text-2">Open any game to watch it. To play, use the link the game creator gives you.</p>
-      {games === null && !error ? <p className="mt-3 text-sm text-text-3">Loading…</p> : null}
+      {games === null && !error ? <Loading className="mt-3" /> : null}
       {games?.length === 0 ? <p className="mt-3 text-sm text-text-3">No games yet.</p> : null}
       {games ? (
         <>

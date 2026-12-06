@@ -3,9 +3,9 @@
 import QRCode from "qrcode"
 import { useMemo, useState, useSyncExternalStore } from "react"
 
+import { Button, buttonClass } from "./kit"
+
 const noSubscribe = () => () => {}
-const linkBtn =
-  "inline-flex min-h-11 items-center justify-center rounded-sm border border-text/70 bg-surface px-3 text-[17px] font-medium text-text transition hover:bg-surface-2 active:translate-y-px"
 
 /** A QR code drawn as one SVG path (synchronous, so it renders with the page). */
 export function QrCode({ value, className = "" }: { value: string; className?: string }) {
@@ -44,26 +44,26 @@ export function ShareLink({ url, subject, message, qr = true }: { url: string; s
       ) : null}
       <div className="grid grid-cols-2 gap-2">
         {canShare ? (
-          <button className={`${linkBtn} col-span-2`} onClick={() => navigator.share({ title: subject, text: message, url }).catch(() => {})}>
+          <Button className="col-span-2" onClick={() => navigator.share({ title: subject, text: message, url }).catch(() => {})}>
             Share…
-          </button>
+          </Button>
         ) : null}
-        <a className={linkBtn} href={`sms:?&body=${encodeURIComponent(body)}`}>
+        <a className={buttonClass()} href={`sms:?&body=${encodeURIComponent(body)}`}>
           Text
         </a>
-        <a className={linkBtn} href={`mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`}>
+        <a className={buttonClass()} href={`mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`}>
           Email
         </a>
-        <button
-          className={`${linkBtn} col-span-2`}
+        <Button
+          className="col-span-2"
           onClick={() => {
             navigator.clipboard?.writeText(url).then(() => setCopied(true), () => {})
           }}
         >
           {copied ? "Copied" : "Copy link"}
-        </button>
+        </Button>
       </div>
-      <p className="break-all text-center font-mono text-[11px] text-text-3" data-testid="join-url">
+      <p className="break-all text-center font-mono text-xs text-text-3" data-testid="join-url">
         {url}
       </p>
     </div>

@@ -9,10 +9,10 @@ import { PROVINCES, STANDARD_START, homeCenters, isValidUnitLocation } from "@/e
 import { POWERS, type Coast, type Power, type ProvinceId, type Unit, type UnitType } from "@/engine/types"
 import { VARIANTS } from "@/engine/variants"
 import type { NewParticipant } from "@/server/games"
-import { Button, Card, ErrorText, Pill } from "./kit"
+import { Button, Card, ErrorText, FieldError, Pill, Segmented, focusFirstInvalid, inputCls } from "./kit"
 import { FormWithSummary, Unset } from "./layout"
 import { CenterOwners } from "./CenterOwners"
-import { BoardChoice, CountPicker, CreateButton, FieldError, Segmented, countHint, focusFirstInvalid, inputCls, type CommonFields } from "./NewGameParts"
+import { BoardChoice, CountPicker, CreateButton, countHint, type CommonFields } from "./NewGameParts"
 import { placeName, powerName, unitLabel } from "./text"
 
 function seatLabel(powers: Power[]) {
@@ -52,7 +52,7 @@ export function NewGameNames({ common, head }: { common: CommonFields; head: Rea
     setMe("none")
   }
 
-  /** Shuffle who plays which empire. The game master and "you" stay with the person, not the seat. */
+  /** Shuffle who plays which power. The game master and "you" stay with the person, not the seat. */
   function shuffle() {
     const order = names.map((_, i) => i)
     for (let i = order.length - 1; i > 0; i--) {
@@ -132,8 +132,8 @@ export function NewGameNames({ common, head }: { common: CommonFields; head: Rea
         </div>
 
         <div className="flex items-center justify-between">
-          <span className="text-sm font-medium">Who plays which empire</span>
-          <Button variant="ghost" className="-my-2 px-2 text-[15px]" onClick={shuffle}>
+          <span className="text-sm font-medium">Who plays which power</span>
+          <Button variant="ghost" className="-my-2 px-2 text-sm" onClick={shuffle}>
             Shuffle
           </Button>
         </div>
@@ -149,7 +149,7 @@ export function NewGameNames({ common, head }: { common: CommonFields; head: Rea
               maxLength={40}
               aria-invalid={marking && !names[i]?.trim() ? true : undefined}
             />
-            {marking && !names[i]?.trim() ? <FieldError>Enter a name</FieldError> : null}
+            {marking && !names[i]?.trim() ? <FieldError>Enter a name.</FieldError> : null}
           </label>
         ))}
         </div>
@@ -160,6 +160,7 @@ export function NewGameNames({ common, head }: { common: CommonFields; head: Rea
         <span className="text-sm font-medium">Game master</span>
         <p className="text-xs text-text-3">The game master runs the optional turn timer. They never see anyone&apos;s orders early.</p>
         <Segmented
+          label="Game master"
           options={[
             { value: "player" as const, label: "One of the players" },
             { value: "other" as const, label: "Someone else" },
@@ -171,7 +172,7 @@ export function NewGameNames({ common, head }: { common: CommonFields; head: Rea
           <select className={inputCls} value={gmSeat} onChange={(e) => setGmSeat(Number(e.target.value))} aria-label="Game master">
             {seats.map((powers, i) => (
               <option key={i} value={i}>
-                {(names[i] || "Player") + " — " + seatLabel(powers)}
+                {(names[i] || "Player") + " · " + seatLabel(powers)}
               </option>
             ))}
           </select>
@@ -186,7 +187,7 @@ export function NewGameNames({ common, head }: { common: CommonFields; head: Rea
               maxLength={40}
               aria-invalid={marking && !gmName.trim() ? true : undefined}
             />
-            {marking && !gmName.trim() ? <FieldError>Enter the game master&apos;s name</FieldError> : null}
+            {marking && !gmName.trim() ? <FieldError>Enter the game master&apos;s name.</FieldError> : null}
           </>
         )}
       </Card>
@@ -197,10 +198,10 @@ export function NewGameNames({ common, head }: { common: CommonFields; head: Rea
           <option value="none">Not playing on this phone</option>
           {seats.map((powers, i) => (
             <option key={i} value={i}>
-              {(names[i] || "Player") + " — " + seatLabel(powers)}
+              {(names[i] || "Player") + " · " + seatLabel(powers)}
             </option>
           ))}
-          {gmMode === "other" ? <option value={seats.length}>{(gmName || "Game master") + " — game master, not playing"}</option> : null}
+          {gmMode === "other" ? <option value={seats.length}>{(gmName || "Game master") + " · game master, not playing"}</option> : null}
         </select>
         <p className="text-xs text-text-3">
           {me === "none"
@@ -214,6 +215,7 @@ export function NewGameNames({ common, head }: { common: CommonFields; head: Rea
       <Card className="space-y-3 p-4">
         <span className="text-sm font-medium">Starting position</span>
         <Segmented
+          label="Starting position"
           options={[
             { value: "standard" as const, label: "Standard start" },
             { value: "custom" as const, label: "Game in progress" },
@@ -273,15 +275,16 @@ export function CustomEditor({ value, onChange, errors, warnings }: { value: Cus
           return (
             <div key={p} className="mb-2">
               <p className="text-xs text-text-3">{powerName(p)}</p>
-              <div className="mt-1 flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-x-1.5">
                 {list.map((u: Unit) => (
+                  // The chip is small; the button around it is 44px high.
                   <button
                     key={u.location.province}
                     onClick={() => onChange({ ...value, units: value.units.filter((x) => x !== u) })}
-                    className="rounded-sm border border-line bg-surface-2 px-2.5 py-1 font-mono text-xs"
+                    className="group inline-flex min-h-11 items-center"
                     aria-label={`Remove ${unitLabel(u)}`}
                   >
-                    {unitLabel(u)} ×
+                    <span className="rounded-sm border border-line bg-surface-2 px-2.5 py-1 font-mono text-xs group-hover:border-line-strong">{unitLabel(u)} ×</span>
                   </button>
                 ))}
               </div>
