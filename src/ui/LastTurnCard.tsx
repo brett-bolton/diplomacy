@@ -5,7 +5,7 @@ import type { SummaryItem } from "@/engine/summary"
 import type { Power } from "@/engine/types"
 import { POWER_COLORS } from "@/map/colors"
 import type { GameView } from "@/server/games"
-import { Card } from "./kit"
+import { Card, linkCls } from "./kit"
 import { placeName, powerName } from "./text"
 
 const TONE: Record<SummaryItem["kind"], string> = {
@@ -38,11 +38,11 @@ export function LastTurnCard({ view, onShowHistory }: { view: GameView; onShowHi
             {turn.label} · {changes === 0 ? "nothing changed" : `${changes} change${changes === 1 ? "" : "s"}`}
           </span>
         </span>
-        <span className="text-sm text-accent">{open ? "Hide" : "Show"}</span>
+        <span className="text-sm text-accent underline underline-offset-[3px]">{open ? "Hide" : "Show"}</span>
       </button>
       {open ? (
         <div className="mt-3 space-y-3">
-          {changes === 0 ? <p className="text-[15px] text-text-2">Every unit held.</p> : null}
+          {changes === 0 ? <p className="text-sm text-text-2">Every unit held.</p> : null}
           {[...byPower.entries()].map(([power, rows]) => (
             <div key={power}>
               <p className="flex items-center gap-2 text-sm font-medium text-text-2">
@@ -72,7 +72,7 @@ export function LastTurnCard({ view, onShowHistory }: { view: GameView; onShowHi
           ) : null}
           {coinFlip ? <p className="text-sm">Coin flip: {italySeat?.name ?? `seat ${coinFlip.italyToSeat + 1}`} controls Italy from next Spring.</p> : null}
           {onShowHistory ? (
-            <button className="text-sm text-accent" onClick={onShowHistory}>
+            <button className={`${linkCls} -my-2 text-left`} onClick={onShowHistory}>
               See every order and why in History ›
             </button>
           ) : null}

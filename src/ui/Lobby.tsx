@@ -10,7 +10,7 @@ import type { LobbyAction, LobbyMember, LobbyView } from "@/server/games"
 import type { LobbySettings } from "@/server/schema"
 import { api } from "./api"
 import { ListingSetting } from "./BoardSetting"
-import { Button, Card, Choice, ChoiceList, ErrorText, HomeLink, Pill, Sheet } from "./kit"
+import { Button, Card, Choice, ChoiceList, ErrorText, HomeLink, Pill, Sheet, inputCls, linkCls } from "./kit"
 import { Columns } from "./layout"
 import { ManageLink } from "./ManageLink"
 import { ASSIGNMENT_HINTS } from "./NewGameLobby"
@@ -18,7 +18,6 @@ import { ShareLink } from "./ShareLink"
 import { powerName } from "./text"
 
 const seatLabel = (powers: Power[]) => powers.map(powerName).join(" + ")
-const selectCls = "min-h-11 w-full rounded-xl border border-line bg-surface px-3"
 
 function roleLine(m: LobbyMember): string {
   const parts = [m.powers.length ? seatLabel(m.powers) : m.plays ? "No power yet" : ""]
@@ -70,7 +69,7 @@ export function Lobby({ view, code, refresh }: { view: LobbyView; code: string; 
               <p className="text-sm text-text-2">{roleLine(m)}</p>
             </div>
             {me.manager ? (
-              <Button variant="ghost" className="shrink-0 px-2 text-[15px]" onClick={() => setEditing(m.id)} aria-label={`Change ${m.name}`}>
+              <Button variant="ghost" className="shrink-0 px-2 text-sm" onClick={() => setEditing(m.id)} aria-label={`Change ${m.name}`}>
                 Change
               </Button>
             ) : null}
@@ -85,7 +84,7 @@ export function Lobby({ view, code, refresh }: { view: LobbyView; code: string; 
       <div>
         <HomeLink className="-mt-4" />
         <p className="text-sm text-text-2">Game code {view.game.code}</p>
-        <h1 className="font-display text-[30px] font-semibold leading-tight">{view.game.name}</h1>
+        <h1 className="font-display text-3xl font-semibold leading-tight">{view.game.name}</h1>
         <p className="mt-1 text-text-2">Waiting to start.</p>
       </div>
 
@@ -102,7 +101,7 @@ export function Lobby({ view, code, refresh }: { view: LobbyView; code: string; 
               ) : null}
               <ErrorText>{error}</ErrorText>
               {me.manager ? (
-                <Link href={`/g/${view.game.code}/tv`} target="_blank" className="flex min-h-11 items-center text-[15px] text-accent underline underline-offset-[3px]">
+                <Link href={`/g/${view.game.code}/tv`} target="_blank" className={linkCls}>
                   Open the table view on a TV ›
                 </Link>
               ) : null}
@@ -181,7 +180,7 @@ function CreatorControls({ view, busy, run, className = "" }: { view: LobbyView;
       <label className="block">
         <span className="text-sm text-text-2">Number of players</span>
         <select
-          className={selectCls}
+          className={inputCls}
           value={lobby.countMode === "fixed" ? String(lobby.playerCount) : "joined"}
           disabled={busy}
           onChange={(e) => run({ action: "settings", playerCount: e.target.value === "joined" ? null : Number(e.target.value) })}
@@ -212,7 +211,7 @@ function CreatorControls({ view, busy, run, className = "" }: { view: LobbyView;
 
       <label className="block">
         <span className="text-sm text-text-2">Handing out powers</span>
-        <select className={selectCls} value={lobby.assignment} disabled={busy} onChange={(e) => run({ action: "settings", assignment: e.target.value as LobbySettings["assignment"] })}>
+        <select className={inputCls} value={lobby.assignment} disabled={busy} onChange={(e) => run({ action: "settings", assignment: e.target.value as LobbySettings["assignment"] })}>
           <option value="pick">Players pick</option>
           <option value="random">Random draw</option>
           <option value="creator">I&apos;ll assign</option>

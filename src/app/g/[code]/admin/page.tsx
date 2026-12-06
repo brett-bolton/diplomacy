@@ -6,7 +6,7 @@ import { Suspense, useState } from "react"
 import { api } from "@/ui/api"
 import { BoardSetting, ListingSetting } from "@/ui/BoardSetting"
 import { useGame } from "@/ui/hooks"
-import { Button, Card, ErrorText, HomeLink, Pill, Sheet } from "@/ui/kit"
+import { Button, Card, ErrorText, HomeLink, MessageScreen, Pill, Sheet, buttonClass, linkCls } from "@/ui/kit"
 import { Columns } from "@/ui/layout"
 import { Lobby } from "@/ui/Lobby"
 import { ManageLink } from "@/ui/ManageLink"
@@ -33,7 +33,7 @@ function AdminPage() {
     }
   }
 
-  if (!view) return <main className="mx-auto max-w-md px-4 py-16 text-text-2">{error ? error.message : "Loading…"}</main>
+  if (!view) return <MessageScreen home={!!error}>{error?.message}</MessageScreen>
   if (!view.me.manager) {
     return (
       <main className="safe-top mx-auto max-w-md space-y-3 px-4 py-8">
@@ -43,7 +43,7 @@ function AdminPage() {
           <p className="text-sm">
             Set this game up on another device? Open this page there and make a link under &ldquo;Manage from another device&rdquo;, or ask the game master to make one for you.
           </p>
-          <Link href={`/g/${code}`} className="inline-flex min-h-11 items-center text-accent underline underline-offset-[3px]">
+          <Link href={`/g/${code}`} className={linkCls}>
             Open the game ›
           </Link>
         </Card>
@@ -66,7 +66,7 @@ function AdminPage() {
       <div>
         <HomeLink className="-mt-4" />
         <p className="text-sm text-text-2">Game code {view.game.code}</p>
-        <h1 className="font-display text-[30px] font-semibold leading-tight">{view.game.name}</h1>
+        <h1 className="font-display text-3xl font-semibold leading-tight">{view.game.name}</h1>
       </div>
 
       <Columns
@@ -97,11 +97,11 @@ function AdminPage() {
                   <div className="flex shrink-0 items-center gap-2">
                     {p.joined ? <Pill tone="success">Joined</Pill> : p.invited ? <Pill>Link made</Pill> : null}
                     {p.joined ? (
-                      <Button variant="ghost" className="px-2 text-[15px]" onClick={() => setConfirmReset({ id: p.id, name: p.name })} aria-label={`Reset ${p.name}'s phone`}>
+                      <Button variant="ghost" className="px-2 text-sm" onClick={() => setConfirmReset({ id: p.id, name: p.name })} aria-label={`Reset phone for ${p.name}`}>
                         Reset phone
                       </Button>
                     ) : (
-                      <Button className="px-3 text-[15px]" onClick={() => showQr(p.id, p.name, false, p.invited)} aria-label={`Invite ${p.name}`}>
+                      <Button className="px-3 text-sm" onClick={() => showQr(p.id, p.name, false, p.invited)} aria-label={p.invited ? `New link for ${p.name}` : `Invite ${p.name}`}>
                         {p.invited ? "New link" : "Invite"}
                       </Button>
                     )}
@@ -116,14 +116,14 @@ function AdminPage() {
           <>
             <Card className="space-y-2 p-4">
               <h2 className="font-display text-lg font-semibold">Table view</h2>
-              <p className="text-sm text-text-2">The game on a TV everyone can see: the map with every territory named, the timer, who&apos;s still ordering, supply centers, and each turn&apos;s orders revealed on the map as soon as it&apos;s adjudicated. It keeps the screen awake; use Fullscreen for the best view.</p>
+              <p className="text-sm text-text-2">The game on a TV everyone can see: the map with every province named, the timer, who&apos;s still ordering, supply centers, and each turn&apos;s orders revealed on the map as soon as it&apos;s adjudicated. It keeps the screen awake; use Fullscreen for the best view.</p>
               <p className="break-all font-mono text-xs text-text-3">{tvUrl}</p>
               <div className="flex gap-2">
-                <Link href={`/g/${view.game.code}/tv`} target="_blank" className="flex-1">
-                  <Button className="w-full">Open table view</Button>
+                <Link href={`/g/${view.game.code}/tv`} target="_blank" className={buttonClass("secondary", "flex-1 px-2 text-center")}>
+                  Open table view
                 </Link>
-                <Link href={`/g/${view.game.code}`} className="flex-1">
-                  <Button className="w-full">Open game</Button>
+                <Link href={`/g/${view.game.code}`} className={buttonClass("secondary", "flex-1 px-2 text-center")}>
+                  Open game
                 </Link>
               </div>
             </Card>
@@ -156,7 +156,7 @@ function AdminPage() {
       </Sheet>
 
       <Sheet open={!!confirmReset} onClose={() => setConfirmReset(null)} title="Reset this phone?">
-        <p className="text-[15px] text-text-2">
+        <p className="text-sm text-text-2">
           {confirmReset?.name}&apos;s current phone will be signed out. You&apos;ll get a new link for them, to show as a QR code or send. Their saved orders stay.
         </p>
         <div className="mt-4 grid gap-2">
@@ -177,7 +177,7 @@ function AdminPage() {
       </Sheet>
 
       <Sheet open={confirmDraw} onClose={() => setConfirmDraw(false)} title="Record a draw?">
-        <p className="text-[15px] text-text-2">This ends the game for everyone. It can&apos;t be undone.</p>
+        <p className="text-sm text-text-2">This ends the game for everyone. It can&apos;t be undone.</p>
         <div className="mt-4 grid gap-2">
           <Button
             variant="danger"
@@ -204,7 +204,7 @@ function AdminPage() {
 
 export default function Page() {
   return (
-    <Suspense fallback={<main className="mx-auto w-full max-w-md px-4 py-16 text-text-2">Loading…</main>}>
+    <Suspense fallback={<MessageScreen />}>
       <AdminPage />
     </Suspense>
   )

@@ -3,7 +3,7 @@
 import { useParams, useRouter } from "next/navigation"
 import { Suspense, useEffect, useRef, useState } from "react"
 import { api, ApiError } from "@/ui/api"
-import { Button, Card, ErrorText } from "@/ui/kit"
+import { Button, Card, ErrorText, MessageScreen, inputCls } from "@/ui/kit"
 
 /** A manage link's fragment is this, then its token (see the manage route). */
 const MANAGE_PREFIX = "manage."
@@ -71,7 +71,7 @@ function JoinPage() {
   if (gameName !== null && !dead) {
     return (
       <main className="safe-top mx-auto w-full max-w-md flex-1 px-4 py-16">
-        <Card className="space-y-3 p-6">
+        <Card className="space-y-3 p-5">
           <div>
             <p className="text-sm text-text-2">You&apos;re invited to a game of Diplomacy</p>
             <h1 className="font-display text-[26px] font-semibold leading-tight">{gameName}</h1>
@@ -87,7 +87,7 @@ function JoinPage() {
             <label className="block">
               <span className="text-sm text-text-2">Your name, as the others know you</span>
               <input
-                className="min-h-11 w-full rounded-xl border border-line bg-surface px-3"
+                className={inputCls}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 maxLength={40}
@@ -107,7 +107,7 @@ function JoinPage() {
 
   return (
     <main className="safe-top mx-auto w-full max-w-md flex-1 px-4 py-16">
-      <Card className="space-y-3 p-6">
+      <Card className="space-y-3 p-5">
         <h1 className="font-display text-[26px] font-semibold leading-tight">
           {error ? (managing ? "This link can't be used" : "Can't join with this link") : managing ? `Opening the setup for game ${code}…` : `Joining game ${code}…`}
         </h1>
@@ -130,7 +130,7 @@ function JoinPage() {
 
 export default function Page() {
   return (
-    <Suspense fallback={<main className="mx-auto w-full max-w-md px-4 py-16 text-text-2">Loading…</main>}>
+    <Suspense fallback={<MessageScreen />}>
       <JoinPage />
     </Suspense>
   )

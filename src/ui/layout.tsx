@@ -35,7 +35,7 @@ export function FormWithSummary({ children, summary, action }: { children: React
       <aside className="space-y-3 lg:sticky lg:top-8">
         <div className="hidden rounded-sm border border-line bg-surface p-4 lg:block">
           <h2 className="font-display text-lg font-semibold">Your game</h2>
-          <dl className="mt-2 divide-y divide-line text-[15px]">
+          <dl className="mt-2 divide-y divide-line text-sm">
             {summary.map((row) => (
               <div key={row.label} className="flex items-baseline justify-between gap-4 py-2">
                 <dt className="shrink-0 text-text-2">{row.label}</dt>

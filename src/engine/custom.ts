@@ -53,7 +53,7 @@ export function checkCustomPosition(pos: CustomPosition, playerCount: number): C
   if (v.italyNeutralThrough && pos.year <= v.italyNeutralThrough) {
     for (const unit of pos.units) {
       if (unit.power !== "ITA" && ITALIAN_TERRITORY.includes(unit.location.province)) {
-        errors.push(`No unit may be in Italian territory (${PROVINCES[unit.location.province].name}) in ${pos.year}.`)
+        errors.push(`No unit may be in an Italian province (${PROVINCES[unit.location.province].name}) in ${pos.year}.`)
       }
     }
   }

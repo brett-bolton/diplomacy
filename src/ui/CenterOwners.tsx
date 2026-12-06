@@ -11,11 +11,11 @@ export function CenterOwners({ owners, onChange }: { owners: Record<ProvinceId, 
   return (
     <div className="grid grid-cols-2 gap-1.5">
       {BY_NAME.map((sc) => (
-        <label key={sc} className="flex items-center justify-between gap-2 rounded-lg border border-line px-2 py-1">
+        <label key={sc} className="flex items-center justify-between gap-2 rounded-sm border border-line-strong pl-2">
           <span className="truncate text-xs">{PROVINCES[sc].name}</span>
           <select
             aria-label={`Owner of ${PROVINCES[sc].name}`}
-            className="rounded-md bg-transparent text-xs"
+            className="min-h-11 min-w-0 rounded-sm bg-transparent"
             value={owners[sc] ?? ""}
             onChange={(e) => {
               const next = { ...owners }

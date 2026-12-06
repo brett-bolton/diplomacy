@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { GameList } from "@/ui/GameList"
-import { Button, Card } from "@/ui/kit"
+import { Card, buttonClass } from "@/ui/kit"
 
 export default function Home() {
   return (
@@ -14,17 +14,15 @@ export default function Home() {
           the pieces on your own board.
         </p>
       </div>
-      <Link href="/new" className="block lg:inline-block">
-        <Button variant="primary" className="w-full lg:w-auto lg:px-10">
-          Start a Game
-        </Button>
+      <Link href="/new" className={buttonClass("primary", "w-full lg:w-auto lg:px-10")}>
+        Start a game
       </Link>
       <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start lg:gap-5 lg:space-y-0">
       <Card className="flex flex-col p-5">
         <h2 className="font-display text-lg font-semibold">Adjudicate a position</h2>
         <p className="mb-4 mt-1 text-sm text-text-2">No game needed. Place units for any powers, give their orders, and see what happens and why.</p>
-        <Link href="/adjudicate" className="mt-auto block">
-          <Button className="w-full">Open the adjudicator</Button>
+        <Link href="/adjudicate" className={buttonClass("secondary", "mt-auto w-full")}>
+          Open the adjudicator
         </Link>
       </Card>
       <GameList />

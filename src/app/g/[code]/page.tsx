@@ -9,7 +9,7 @@ import { HistoryView } from "@/ui/HistoryView"
 import { LastTurnCard } from "@/ui/LastTurnCard"
 import { Lobby } from "@/ui/Lobby"
 import { useGame } from "@/ui/hooks"
-import { Card, HomeLink, tabClass } from "@/ui/kit"
+import { Card, HomeLink, MessageScreen, linkCls, tabClass } from "@/ui/kit"
 import { OrdersPanel } from "@/ui/OrdersPanel"
 import { GameSandbox } from "@/ui/GameSandbox"
 import { PhaseHeader } from "@/ui/StatusBar"
@@ -54,14 +54,7 @@ function GamePage() {
     )
   }
 
-  if (!view) {
-    return (
-      <main className="safe-top mx-auto w-full max-w-md space-y-3 px-4 py-8">
-        {error ? <HomeLink /> : null}
-        <Card className="p-5 text-text-2">{error ? error.message : "Loading game…"}</Card>
-      </main>
-    )
-  }
+  if (!view) return <MessageScreen home={!!error}>{error?.message}</MessageScreen>
 
   const result = view.game.result
   const winnerSeat = result?.kind === "victory" ? view.participants.find((p) => p.seat === result.seat) : undefined
@@ -99,7 +92,7 @@ function GamePage() {
         {error ? <p className="text-sm text-warning">{error.message}</p> : null}
         {result ? (
           <Card className="p-5">
-            <p className="font-display text-xl font-semibold">{result.kind === "draw" ? "The game ended in a draw" : `${winnerSeat?.name ?? "A player"} wins`}</p>
+            <p className="font-display text-lg font-semibold">{result.kind === "draw" ? "The game ended in a draw" : `${winnerSeat?.name ?? "A player"} wins`}</p>
             {result.kind === "victory" ? <p className="text-sm text-text-2">{result.powers.map(powerName).join(", ")}</p> : null}
           </Card>
         ) : null}
@@ -107,7 +100,7 @@ function GamePage() {
           <Card className="p-4 text-sm italic text-text-2">You&apos;re watching. To play, scan the QR code the game creator shows you.</Card>
         ) : null}
         {view.me.manager ? (
-          <Link href={`/g/${view.game.code}/admin`} className="-my-1 flex min-h-11 items-center text-[15px] text-accent underline underline-offset-[3px]">
+          <Link href={`/g/${view.game.code}/admin`} className={`${linkCls} -my-1`}>
             Game setup and QR codes ›
           </Link>
         ) : null}
@@ -134,7 +127,7 @@ function GamePage() {
 
 export default function Page() {
   return (
-    <Suspense fallback={<main className="mx-auto w-full max-w-md px-4 py-16 text-text-2">Loading…</main>}>
+    <Suspense fallback={<MessageScreen />}>
       <GamePage />
     </Suspense>
   )

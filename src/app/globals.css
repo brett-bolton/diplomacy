@@ -24,6 +24,11 @@
   --success: #2f5d3a;
   --success-soft: #dde8d9;
 
+  /* Things that sit on top of the page: the dimmer behind a sheet, a lifted edge's shadow, the switch knob. */
+  --scrim: rgb(31 26 20 / 0.4);
+  --shadow: rgb(31 26 20 / 0.16);
+  --knob: #ffffff;
+
   /* The map: an atlas plate. */
   --map-land: #efe6d0;
   --map-sea: #c9d6d6;
@@ -42,7 +47,7 @@
   --map-fail: #7d2620;
   --map-select: #7d2620;
 
-  /* Supply-center territories, tinted by owner. */
+  /* Supply-center provinces, tinted by owner. */
   --tint-AUS: rgb(181 55 44 / 0.3);
   --tint-ENG: rgb(43 84 184 / 0.34);
   --tint-FRA: rgb(79 143 196 / 0.32);
@@ -74,6 +79,8 @@
     --warning-soft: #3a2f14;
     --success: #9cc79f;
     --success-soft: #1d3020;
+    --scrim: rgb(0 0 0 / 0.5);
+    --shadow: rgb(0 0 0 / 0.3);
     --map-land: #3a352b;
     --map-sea: #1b2629;
     --map-hatch: #5c7a82;
@@ -120,6 +127,8 @@
   --warning-soft: #3a2f14;
   --success: #9cc79f;
   --success-soft: #1d3020;
+  --scrim: rgb(0 0 0 / 0.5);
+  --shadow: rgb(0 0 0 / 0.3);
   --map-land: #3a352b;
   --map-sea: #1b2629;
   --map-hatch: #5c7a82;
@@ -197,6 +206,15 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Keyboard focus is always visible, and reads on any fill. In the base layer so the
+   one exception (the Sheet's container, with outline-none) can still opt out. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
 /* iOS: never zoom on focus. */
 input,
 select,
@@ -221,22 +239,25 @@ body:not(:has([data-map])) > .map-credit {
   display: none;
 }
 
-/* A map plate: a double rule, like an engraved atlas page. */
-.plate {
-  border: 1px solid var(--text);
-  outline: 1px solid var(--text);
-  outline-offset: 3px;
-  margin: 4px;
-}
+/* In the components layer, so a size utility can still scale them (the table view does). */
+@layer components {
+  /* Small caps headings above a ruled list ("Your units", "Dispatches"). */
+  .rubric {
+    font-family: var(--font-newsreader), Georgia, serif;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-2);
+  }
 
-/* Small caps headings ("Your units", "Dispatches"). */
-.rubric {
-  font-family: var(--font-newsreader), Georgia, serif;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-2);
+  /* The context line above a title ("ENGLAND · FRIDAY NIGHT · K7QD"). */
+  .eyebrow {
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--text-3);
+  }
 }
 
 @keyframes flash {

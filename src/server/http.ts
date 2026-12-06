@@ -36,9 +36,9 @@ export async function readJson<T>(req: Request): Promise<T> {
   try {
     data = text ? JSON.parse(text) : {}
   } catch {
-    throw new GameError(400, "Invalid JSON.")
+    throw new GameError(400, "That request couldn't be read. Reload and try again.")
   }
-  if (!data || typeof data !== "object" || Array.isArray(data)) throw new GameError(400, "Invalid request.")
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new GameError(400, "That request couldn't be read. Reload and try again.")
   return data as T
 }
 

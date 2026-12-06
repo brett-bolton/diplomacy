@@ -7,7 +7,7 @@ import type { DrawnOrder } from "@/map/Board"
 import { Board } from "@/map/Board"
 import type { GameView, HistoryEntry } from "@/server/games"
 import { api } from "./api"
-import { Button, Card, Pill } from "./kit"
+import { Button, Card, Loading, Pill, Segmented } from "./kit"
 import { MapLayout } from "./layout"
 import { orderNotation, orderPlain, placeName, powerName, unitLabel } from "./text"
 
@@ -38,7 +38,12 @@ export function HistoryView({ view, code }: { view: GameView; code: string }) {
   const after = index !== null ? entries[index + 1]?.state : undefined
 
   if (error) return <Card className="p-4 text-danger lg:mx-auto lg:max-w-3xl">{error}</Card>
-  if (!history) return <Card className="p-4 text-text-2 lg:mx-auto lg:max-w-3xl">Loading history…</Card>
+  if (!history)
+    return (
+      <Card className="p-5 lg:mx-auto lg:max-w-3xl">
+        <Loading />
+      </Card>
+    )
   if (!entries.some((e) => e.record)) return <Card className="p-5 text-text-2 lg:mx-auto lg:max-w-3xl">Nothing has been adjudicated yet. Past turns will show up here.</Card>
   if (!entry) return null
 
@@ -71,17 +76,15 @@ export function HistoryView({ view, code }: { view: GameView; code: string }) {
           />
 
           {entry.record ? (
-            <div className="flex gap-1.5">
-              {(["before", "after"] as const).map((k) => (
-                <button
-                  key={k}
-                  onClick={() => setShow(k)}
-                  className={`min-h-10 flex-1 rounded-sm border text-[15px] ${show === k ? "border-accent bg-accent-soft text-accent" : "border-line bg-surface"}`}
-                >
-                  {k === "before" ? "Orders" : "Result"}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              label="Show on the map"
+              options={[
+                { value: "before" as const, label: "Orders" },
+                { value: "after" as const, label: "Result" },
+              ]}
+              value={show}
+              onChange={setShow}
+            />
           ) : null}
         </>
       }
@@ -189,7 +192,7 @@ export function Results({ record, units, year }: { record: NonNullable<HistoryEn
 
   return (
     <div className="space-y-3">
-      {r.coinFlip ? <Card className="p-4 text-[15px]">Coin flip: seat {r.coinFlip.italyToSeat + 1} controls Italy from Spring {year + 1}.</Card> : null}
+      {r.coinFlip ? <Card className="p-4 text-sm">Coin flip: seat {r.coinFlip.italyToSeat + 1} controls Italy from Spring {year + 1}.</Card> : null}
       {r.captured?.length ? (
         <Card className="p-4">
           <p className="mb-1 text-sm font-medium">Supply centers changed hands</p>

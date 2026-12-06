@@ -5,7 +5,7 @@ import type { GameView } from "@/server/games"
 import { api } from "./api"
 import { BoardSetting } from "./BoardSetting"
 import { formatClock, useCountdown } from "./hooks"
-import { Button, Card, ErrorText } from "./kit"
+import { Button, Card, ErrorText, inputCls } from "./kit"
 import { powerName } from "./text"
 
 const PRESETS = [5, 10, 15, 30]
@@ -48,7 +48,7 @@ export function GmPanel({ view, code, serverNow, onChanged, notes }: { view: Gam
             <p className="mt-1 text-sm text-text-2">The game is over.</p>
           ) : running ? (
             <>
-              <p className="mt-2 text-4xl font-semibold tabular-nums">{formatClock(left!)}</p>
+              <p className="mt-2 font-display text-[26px] font-semibold leading-tight tabular-nums">{formatClock(left!)}</p>
               <p className="text-sm text-text-2">
                 Everyone sees this countdown. When it runs out, orders close and unsubmitted drafts are ignored.
                 {view.phase.timerExtensions ? ` Extended ${view.phase.timerExtensions}×.` : ""}
@@ -71,7 +71,7 @@ export function GmPanel({ view, code, serverNow, onChanged, notes }: { view: Gam
                   <Button key={m} variant={m === suggested ? "accent" : "secondary"} className="px-1" disabled={busy} onClick={() => run(() => api.setTimer(code, m))}>
                     <span className="flex flex-col items-center leading-tight">
                       <span>{m} min</span>{" "}
-                      {m === suggested ? <span className="text-[11px] font-normal italic">suggested</span> : null}
+                      {m === suggested ? <span className="text-xs font-normal italic">suggested</span> : null}
                     </span>
                   </Button>
                 ))}
@@ -85,16 +85,19 @@ export function GmPanel({ view, code, serverNow, onChanged, notes }: { view: Gam
                   run(() => api.setTimer(code, m))
                 }}
               >
-                <input
-                  inputMode="numeric"
-                  placeholder="Custom minutes"
-                  value={custom}
-                  onChange={(e) => {
-                    setCustom(e.target.value)
-                    setError(null)
-                  }}
-                  className="min-h-11 flex-1 rounded-xl border border-line bg-surface px-3"
-                />
+                <div className="min-w-0 flex-1">
+                  <input
+                    inputMode="numeric"
+                    placeholder="Custom minutes"
+                    aria-label="Custom minutes"
+                    value={custom}
+                    onChange={(e) => {
+                      setCustom(e.target.value)
+                      setError(null)
+                    }}
+                    className={inputCls}
+                  />
+                </div>
                 <Button type="submit" disabled={busy}>
                   Start
                 </Button>
@@ -117,7 +120,7 @@ export function GmPanel({ view, code, serverNow, onChanged, notes }: { view: Gam
           <ul className="mt-3 divide-y divide-line">
             {required.length === 0 ? <li className="py-2 text-sm text-text-2">Nobody needs to order right now.</li> : null}
             {required.map((p) => (
-              <li key={p.power} className="flex items-center justify-between py-2 text-[15px]">
+              <li key={p.power} className="flex items-center justify-between py-2 text-sm">
                 <span>
                   {powerName(p.power)} <span className="text-text-3">· {p.playerName}</span>
                 </span>

@@ -84,8 +84,8 @@ test("a player tries orders in the sandbox without submitting anything", async (
   await expect(page.getByRole("button", { name: "Adjudicate Sandbox Fall 1901" })).toBeVisible()
   await expect(sandbox.getByText("Fall 1901", { exact: true })).toBeVisible()
 
-  // Reset Board goes back to the game's position, season and drafted orders.
-  await page.getByRole("button", { name: "Reset Board" }).click()
+  // Reset board goes back to the game's position, season and drafted orders.
+  await page.getByRole("button", { name: "Reset board" }).click()
   await expect(page.getByRole("button", { name: "Adjudicate Sandbox Spring 1901" })).toBeVisible()
   await expect(page.getByRole("button", { name: /^F North Sea \(Nth\): Move to Helgoland Bight/ })).toBeVisible()
 
