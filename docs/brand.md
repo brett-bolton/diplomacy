@@ -61,7 +61,8 @@ One scale. Use the named class; write `text-[Npx]` only for the three steps that
 | Small | 15px | `text-sm` | Supporting text, sub-lines, compact in-row buttons. Usually `text-text-2`. |
 | Body | 17px | `text-base` (the default) | Body, buttons, choices, list rows. |
 | Card title | 19px | `font-display text-lg font-semibold` | The `h2` of a card. |
-| Title | 26px | `font-display text-[26px] font-semibold leading-tight` | Sheet titles, screen titles inside a tab, the phase header, the timer. |
+| Phase title | 24px | `font-display text-2xl font-semibold leading-tight` | The sticky phase header only ("Spring 1901 · Orders"). At 26px it truncates beside a running timer on a 375px phone. |
+| Title | 26px | `font-display text-[26px] font-semibold leading-tight` | Sheet titles, screen titles inside a tab, the timer. |
 | Page title | 30px | `font-display text-3xl font-semibold leading-tight` | The one `h1` of a page. |
 | Hero | 34px | `font-display text-[34px] font-semibold leading-tight` | The home page title only. |
 
@@ -258,7 +259,7 @@ ui='\.tsx$'
 Then run:
 
 ```bash
-check 'text-\[(13|15|17|30)px\]' "$ui"                                   # use text-xs, text-sm, text-base, text-3xl
+check 'text-\[(13|15|17|24|30)px\]' "$ui"                                # use text-xs, text-sm, text-base, text-2xl, text-3xl
 check 'rounded(-(md|lg|xl|2xl|3xl|\[[^]]*\]))?["` ]' "$ui"                # only rounded-sm and rounded-full
 check '#[0-9a-fA-F]{3,8}\b|bg-white|text-black' 'src/(ui|app)/.*\.tsx$'  # except the QR code and themeColor
 check '\b(min-h|h)-(8|9|10)\b' "$ui"                                     # tap targets under 44px (except the map's zoom buttons)
@@ -295,7 +296,7 @@ Where the code does not follow this file yet. Fix a row, delete the row. New wor
 | 12 | `ui/NewGameParts.tsx:33,72`; `ui/kit.tsx` (`Choice boxed`); the three Orders / Result toggles; `ui/Sandbox.tsx:354` | Six hand-built side-by-side selectors with three heights and two radii. | 5 Segmented | Move `Segmented` into the kit; use it for all; drop `boxed`. |
 | 13 | `app/page.tsx:17,26`; `app/g/[code]/admin/page.tsx:122,125`; `ui/ShareLink.tsx:7` | `<Button>` nested in `<Link>`; secondary button classes copied into `linkBtn`. | 5 Button | Export `buttonClass(variant)` from the kit and put it on the link. |
 | 14 | `inputCls` (`ui/NewGameParts.tsx:12`), `ui/Lobby.tsx:21`, `ui/GmPanel.tsx:96`, `app/j/[code]/page.tsx:90`, `ui/Sandbox.tsx:345,584`; unit rows in `ui/Sandbox.tsx`, `ui/GameSandbox.tsx`; `ui/ChecklistBanner.tsx:34`; `ui/CenterOwners.tsx`; `map/Board.tsx:418` | `rounded-xl`, `rounded-lg`, `rounded-md`, `rounded-[3px]` (19 uses); the field class is written out five times. | 4 corners, 5 Fields | `rounded-sm`; move `inputCls` into the kit and use it everywhere. |
-| 15 | 30 × `text-[15px]`, 6 × `text-[17px]`, 5 × `text-[13px]`, 3 × `text-[30px]`; off-scale 12, 14, 16, 20, 22, 24 and 36px (about 20 uses) | 19 font sizes where the scale has 8. | 3 scale | Named class where one exists; nearest step otherwise (24 → 26 in the phase header). |
+| 15 | 30 × `text-[15px]`, 6 × `text-[17px]`, 5 × `text-[13px]`, 3 × `text-[30px]`; off-scale 12, 14, 16, 20, 22 and 36px (about 20 uses); `text-[24px]` in the phase header (`ui/StatusBar.tsx:42,50`) | 19 font sizes where the scale has 9. | 3 scale | Named class where one exists; nearest step otherwise (the phase header stays 24px, written as `text-2xl`). |
 | 16 | `ui/GmPanel.tsx:51` | The game master's timer is 36px Newsreader; every other timer is Fraunces. | 3 faces | `font-display text-[26px]`. |
 | 17 | `ui/NewGameLobby.tsx:93`; `ui/NewGameNames.tsx:152,189` | Inline errors have no period ("Enter your name"); the same message above the button has one. | 8 punctuation | Add the period. |
 | 18 | `HomeLink` in `ui/kit.tsx` (underline on hover only); back links in `ui/OrdersPanel.tsx:512,593,633`; "Hide" / "Show" in `ui/LastTurnCard.tsx`, `ui/ChecklistBanner.tsx` | Text links styled three ways: underlined, underlined on hover, not underlined. | 5 Text link | Always underlined. |
