@@ -1,7 +1,8 @@
-import { expect, test, type Browser, type Page } from "@playwright/test"
+import { expect, type Page } from "@playwright/test"
 import { powersToOrder, resolvePhase, type GameState, type PhaseOrders } from "../src/engine/phase"
 import { POWERS, type Power } from "../src/engine/types"
 import { FULL_GAME, botOrders, seeded } from "../src/testing/bot"
+import { test, type OpenContext } from "./fixtures"
 
 // A whole game, start to finish, on the real server: seven phones join by QR,
 // then play every phase through the same API the order screens use until one
@@ -18,17 +19,17 @@ type View = {
   powers: { power: Power; supplyCenters: number }[]
 }
 
-async function newPhone(browser: Browser, device: object): Promise<Page> {
-  const ctx = await browser.newContext(device)
+async function newPhone(openContext: OpenContext, device: object): Promise<Page> {
+  const ctx = await openContext(device)
   return ctx.newPage()
 }
 
-test("plays a whole game from Spring 1901 to victory", async ({ browser }, info) => {
+test("plays a whole game from Spring 1901 to victory", async ({ openContext }, info) => {
   test.setTimeout(15 * 60_000)
   const device = info.project.use
 
   // Create the game in the wizard.
-  const creator = await newPhone(browser, device)
+  const creator = await newPhone(openContext, device)
   await creator.goto("/new")
   await creator.getByPlaceholder("Friday night").fill("Full game")
   const nameInputs = creator.getByPlaceholder("Player name")
@@ -43,7 +44,7 @@ test("plays a whole game from Spring 1901 to victory", async ({ browser }, info)
     await creator.getByRole("button", { name: `Invite ${name}` }).click()
     const url = (await creator.getByTestId("join-url").textContent())!.trim()
     await creator.getByRole("button", { name: "Close" }).click()
-    const phone = await newPhone(browser, device)
+    const phone = await newPhone(openContext, device)
     await phone.goto(url)
     await expect(phone).toHaveURL(new RegExp(`/g/${code}$`))
     phoneFor[POWERS[seat]] = phone

@@ -1,16 +1,17 @@
-import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test"
+import { expect, type BrowserContext, type Page } from "@playwright/test"
+import { test, type OpenContext } from "./fixtures"
 
 // Join first: the game starts empty, everyone joins with one invite link and
 // enters their name, players pick powers, the creator deals the rest and starts.
 
-async function newPhone(browser: Browser, contextOptions: Parameters<Browser["newContext"]>[0]): Promise<{ ctx: BrowserContext; page: Page }> {
-  const ctx = await browser.newContext(contextOptions)
+async function newPhone(openContext: OpenContext, contextOptions: Parameters<OpenContext>[0]): Promise<{ ctx: BrowserContext; page: Page }> {
+  const ctx = await openContext(contextOptions)
   return { ctx, page: await ctx.newPage() }
 }
 
-test("people join with one invite link, pick powers, and the creator starts the game", async ({ browser }, info) => {
+test("people join with one invite link, pick powers, and the creator starts the game", async ({ openContext }, info) => {
   const device = info.project.use
-  const cara = (await newPhone(browser, device)).page
+  const cara = (await newPhone(openContext, device)).page
 
   // Create: players join with a link, the count is decided when we start, players pick, Cara plays.
   await cara.goto("/new")
@@ -30,7 +31,7 @@ test("people join with one invite link, pick powers, and the creator starts the 
   // Three phones open the same link and enter their names.
   const phones: Record<string, Page> = {}
   for (const name of ["Ben", "Dee", "Eve"]) {
-    const phone = (await newPhone(browser, device)).page
+    const phone = (await newPhone(openContext, device)).page
     await phone.goto(invite)
     await expect(phone.getByText("You're invited to a game of Diplomacy")).toBeVisible()
     await phone.getByLabel("Your name, as the others know you").fill(name)
@@ -65,7 +66,7 @@ test("people join with one invite link, pick powers, and the creator starts the 
   await expect(phones.Dee.getByText(/^England ·/i).first()).toBeVisible()
 
   // The invite link stops working once the game has started.
-  const late = (await newPhone(browser, device)).page
+  const late = (await newPhone(openContext, device)).page
   await late.goto(invite)
   await expect(late.getByText("Can't join with this link")).toBeVisible()
 })
