@@ -32,8 +32,28 @@ export interface GameState {
   /** 2-player game: seat that controls Italy once the coin flip has happened. */
   italyControllerSeat?: number
   /** Set when the game is over. */
-  result?: { kind: "victory"; seat: number; powers: Power[] } | { kind: "draw" }
+  result?: GameResult
 }
+
+/** One seat's share of a win on the time limit: the powers of theirs that hold the most supply centers. */
+export interface TimeLimitWinner {
+  seat: number
+  powers: Power[]
+}
+
+export type GameResult =
+  | { kind: "victory"; seat: number; powers: Power[] }
+  | { kind: "draw" }
+  /**
+   * The game's time limit ran out. `scope` says how centers were counted (as
+   * for a win: per power, or per player in the 2-player game), `centers` is the
+   * highest count, and `winners` is everyone who holds it: more than one is a
+   * shared win.
+   */
+  | { kind: "timeLimit"; scope: Variant["victory"]["scope"]; centers: number; winners: TimeLimitWinner[] }
+
+/** The shortest and longest time limit a game can have, in minutes. */
+export const TIME_LIMIT_MINUTES = { min: 1, max: 24 * 60 }
 
 export interface EngineOptions {
   rules?: RulesOptions
@@ -271,6 +291,30 @@ function endOfSeason(state: GameState, record: PhaseRecord, opts: EngineOptions)
     next.phase = "movement"
   }
   return next
+}
+
+/**
+ * The game's time limit ran out: whoever holds the most supply centers wins,
+ * and a tie is a shared win. Centers are counted the way a win is: per power,
+ * or per player in the 2-player game. A power nobody plays can't win.
+ */
+export function timeLimitResult(state: GameState): GameResult {
+  const { scope } = variantOf(state).victory
+  const counts = supplyCenterCounts(ownersMap(state))
+  const held = (p: Power) => counts.get(p) ?? 0
+  const entries = seatPowers(state).flatMap((powers, seat) =>
+    scope === "power" ? powers.map((p) => ({ seat, powers: [p], centers: held(p) })) : [{ seat, powers, centers: powers.reduce((sum, p) => sum + held(p), 0) }],
+  )
+  const centers = Math.max(...entries.map((e) => e.centers))
+  const winners: TimeLimitWinner[] = []
+  for (const e of entries) {
+    if (e.centers !== centers) continue
+    // Two of one player's powers tied at the top: one winner, both powers.
+    const same = winners.find((w) => w.seat === e.seat)
+    if (same) same.powers.push(...e.powers)
+    else winners.push({ seat: e.seat, powers: [...e.powers] })
+  }
+  return { kind: "timeLimit", scope, centers, winners }
 }
 
 export function checkVictory(state: GameState): GameState["result"] | undefined {

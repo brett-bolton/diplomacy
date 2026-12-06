@@ -5,12 +5,16 @@ import { LISTED_HINT, PRIVATE_HINT } from "@/ui/BoardSetting"
 import { Card, HomeLink, Segmented, inputCls } from "@/ui/kit"
 import { NewGameLobby } from "@/ui/NewGameLobby"
 import { NewGameNames } from "@/ui/NewGameNames"
+import { TimeLimitChoice, useTimeLimit } from "@/ui/NewGameParts"
 
 export default function NewGame() {
   const [name, setName] = useState("")
   const [isPrivate, setIsPrivate] = useState(false)
   const [mode, setMode] = useState<"names" | "lobby">("names")
-  const common = { name, isPrivate }
+  const limit = useTimeLimit()
+  /** Set by a Create that was stopped: an empty time-limit field is marked from then on. */
+  const [marking, setMarking] = useState(false)
+  const common = { name, isPrivate, timeLimitMinutes: limit.minutes, timeLimitProblem: limit.problem, onProblem: () => setMarking(true) }
 
   // The cards both ways of setting up share; each form puts them first.
   const head = (
@@ -55,6 +59,8 @@ export default function NewGame() {
             : "You share one link or QR code with the group. People join and enter their names, then the powers are handed out."}
         </p>
       </Card>
+
+      <TimeLimitChoice limit={limit} starts={mode === "names" ? "create" : "start"} marking={marking} />
     </>
   )
 

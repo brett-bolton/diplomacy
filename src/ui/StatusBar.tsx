@@ -4,6 +4,7 @@
 
 import { useEffect, useRef } from "react"
 import type { GameView } from "@/server/games"
+import { gameClockText, gameClockTone, useGameClock } from "./GameLimit"
 import { formatClock, useCountdown } from "./hooks"
 import { powerName } from "./text"
 
@@ -20,6 +21,8 @@ export function PhaseHeader({
   viewing?: string
 }) {
   const left = useCountdown(view.phase.deadlineAt, serverNow, onExpire)
+  // A game with a time limit: how long until it ends.
+  const gameLeft = useGameClock(view, serverNow, onExpire)
   const ref = useRef<HTMLDivElement>(null)
   const label = view.phase.label
   useEffect(() => {
@@ -51,6 +54,7 @@ export function PhaseHeader({
             <p className="truncate font-display text-2xl font-semibold leading-tight">{view.game.status === "finished" ? "Game over" : label}</p>
           </>
         )}
+        {gameLeft !== null ? <p className={`truncate text-xs italic tabular-nums ${gameClockTone(gameLeft)}`}>{gameClockText(gameLeft)}</p> : null}
       </div>
       {left !== null && !viewing ? (
         <div className={`shrink-0 text-right tabular-nums ${tone}`} aria-live="polite">

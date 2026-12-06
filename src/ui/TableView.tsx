@@ -14,11 +14,13 @@ import { Board, CenterCounts } from "@/map/Board"
 import type { GameView, LobbyView } from "@/server/games"
 import { api } from "./api"
 import { ChecklistBanner } from "./ChecklistBanner"
+import { gameClockText, gameClockTone, useGameClock } from "./GameLimit"
 import { drawnForRecord } from "./HistoryView"
 import { formatClock, useCountdown } from "./hooks"
 import { Button, Card } from "./kit"
 import { LastTurnCard } from "./LastTurnCard"
 import { MapLayout } from "./layout"
+import { outcome as outcomeOf } from "./result"
 import { turnsFrom, type Turn } from "./table"
 import { powerName } from "./text"
 
@@ -209,6 +211,7 @@ export function TvLobby({ view }: { view: LobbyView }) {
 export function TableView({ code, view, serverNow, refresh, embedded = false }: { code: string; view: GameView; serverNow: () => number; refresh: () => void; embedded?: boolean }) {
   const { turns, selected, select } = useTurnCarousel(code, view)
   const left = useCountdown(view.phase.deadlineAt, serverNow, () => setTimeout(refresh, 600))
+  const gameLeft = useGameClock(view, serverNow, () => setTimeout(refresh, 600))
   const fullscreen = useFullscreen()
   useWakeLock(!embedded)
   const theme = useTvTheme(!embedded)
@@ -229,8 +232,7 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
   }
 
   const finished = view.game.status !== "active"
-  const result = view.game.result
-  const winnerSeat = result?.kind === "victory" ? view.participants.find((p) => p.seat === result.seat) : undefined
+  const ended = view.game.result ? outcomeOf(view.game.result, view.participants) : null
   const required = view.powers.filter((p) => p.required)
   const ready = required.filter((p) => p.submitted).length
 
@@ -335,6 +337,7 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
             {tv && host ? <span className="normal-case italic tracking-normal"> · watch at {host}</span> : null}
           </p>
           <h1 className={`font-display font-semibold leading-[1.02] ${t.title}`}>{finished ? "Game over" : view.phase.label}</h1>
+          {gameLeft !== null ? <p className={`italic tabular-nums ${t.head} ${gameClockTone(gameLeft)}`}>{gameClockText(gameLeft)}</p> : null}
         </div>
         {left !== null && !finished ? (
           <div className={`shrink-0 text-right tabular-nums ${tone}`} aria-live="polite">
@@ -383,10 +386,10 @@ export function TableView({ code, view, serverNow, refresh, embedded = false }: 
       </section>
     ) : null
 
-  const outcome = result ? (
+  const outcome = ended ? (
     <Card className="p-4">
-      <p className={`font-display font-semibold ${t.banner}`}>{result.kind === "draw" ? "The game ended in a draw" : `${winnerSeat?.name ?? "A player"} wins`}</p>
-      {result.kind === "victory" ? <p className={`italic text-text-2 ${t.row}`}>{result.powers.map(powerName).join(", ")}</p> : null}
+      <p className={`font-display font-semibold ${t.banner}`}>{ended.title}</p>
+      {ended.detail ? <p className={`italic text-text-2 ${t.row}`}>{ended.detail}</p> : null}
     </Card>
   ) : null
 

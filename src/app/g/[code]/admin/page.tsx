@@ -5,6 +5,7 @@ import { useParams } from "next/navigation"
 import { Suspense, useState } from "react"
 import { api } from "@/ui/api"
 import { BoardSetting, ListingSetting } from "@/ui/BoardSetting"
+import { GameLimitCard } from "@/ui/GameLimit"
 import { useGame } from "@/ui/hooks"
 import { Button, Card, ErrorText, HomeLink, MessageScreen, Pill, Sheet, buttonClass, linkCls } from "@/ui/kit"
 import { Columns } from "@/ui/layout"
@@ -15,7 +16,7 @@ import { powerName } from "@/ui/text"
 
 function AdminPage() {
   const { code } = useParams<{ code: string }>()
-  const { view, error, refresh } = useGame(code, 4000)
+  const { view, error, refresh, serverNow } = useGame(code, 4000)
   /** The invite sheet: one fresh one-time link, as a QR code or sent from this phone. */
   const [qr, setQr] = useState<{ name: string; url: string; replaced: boolean } | null>(null)
   const [confirmReset, setConfirmReset] = useState<{ id: string; name: string } | null>(null)
@@ -128,6 +129,7 @@ function AdminPage() {
               </div>
             </Card>
 
+            <GameLimitCard view={view} serverNow={serverNow} />
             <BoardSetting view={view} code={code} onChanged={refresh} />
             <ListingSetting isPrivate={view.game.isPrivate} code={code} onChanged={refresh} />
             <ManageLink code={code} gameName={view.game.name} linkOut={view.game.manageLinkOut} onChanged={refresh} />

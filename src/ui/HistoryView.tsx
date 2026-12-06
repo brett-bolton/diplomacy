@@ -11,6 +11,9 @@ import { Button, Card, Loading, Pill, Segmented } from "./kit"
 import { MapLayout } from "./layout"
 import { orderNotation, orderPlain, placeName, powerName, unitLabel } from "./text"
 
+/** How a phase came to be adjudicated, under its name. */
+const TRIGGER_LABEL: Record<string, string> = { timer_expired: "Timer ran out", time_limit: "Game time limit ran out", auto: "Resolved automatically" }
+
 export function HistoryView({ view, code }: { view: GameView; code: string }) {
   const [history, setHistory] = useState<HistoryEntry[] | null>(null)
   const [index, setIndex] = useState<number | null>(null)
@@ -34,6 +37,7 @@ export function HistoryView({ view, code }: { view: GameView; code: string }) {
   }, [code, latestSeq, view.game.status])
 
   const entries = history ?? []
+  const over = view.game.status === "finished"
   const entry = index !== null ? entries[index] : undefined
   const after = index !== null ? entries[index + 1]?.state : undefined
 
@@ -58,7 +62,7 @@ export function HistoryView({ view, code }: { view: GameView; code: string }) {
             <div className="min-w-0 text-center">
               <p className="truncate font-semibold">{entry.imported && entry.seq === 0 ? `Imported position · ${entry.label}` : entry.label}</p>
               <p className="text-xs text-text-2">
-                {entry.record ? (entry.trigger === "timer_expired" ? "Timer ran out" : entry.trigger === "auto" ? "Resolved automatically" : "All orders in") : "Current phase"}
+                {entry.record ? TRIGGER_LABEL[entry.trigger ?? ""] ?? "All orders in" : over ? "Final position" : "Current phase"}
               </p>
             </div>
             <Button variant="secondary" disabled={index === entries.length - 1} onClick={() => setIndex((i) => Math.min(entries.length - 1, (i ?? 0) + 1))} aria-label="Next phase">
@@ -98,7 +102,11 @@ export function HistoryView({ view, code }: { view: GameView; code: string }) {
         </Card>
       }
     >
-      {entry.record ? <Results record={entry.record} units={entry.state.units} year={entry.state.year} /> : <Card className="p-4 text-sm text-text-2">Orders for this phase are hidden until everyone has submitted.</Card>}
+      {entry.record ? (
+        <Results record={entry.record} units={entry.state.units} year={entry.state.year} />
+      ) : (
+        <Card className="p-4 text-sm text-text-2">{over ? "The game ended here. This phase was never played." : "Orders for this phase are hidden until everyone has submitted."}</Card>
+      )}
     </MapLayout>
   )
 }

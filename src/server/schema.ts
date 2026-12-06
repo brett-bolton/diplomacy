@@ -37,8 +37,12 @@ export const games = pgTable(
     /** Hash of the one-time manage link that is out, if any (null once opened). */
     creatorLinkHash: text("creator_link_hash"),
     currentPhaseId: integer("current_phase_id"),
-    /** { kind: "victory", seat, powers } | { kind: "draw" } */
+    /** { kind: "victory", seat, powers } | { kind: "draw" } | { kind: "timeLimit", scope, centers, winners } */
     result: jsonb("result"),
+    /** Optional limit on the whole game, in minutes. Chosen when the game is created and never changed. Null: no limit. */
+    timeLimitMinutes: integer("time_limit_minutes"),
+    /** When the time limit runs out: set when the game starts (null in a lobby, and with no limit). */
+    endsAt: timestamp("ends_at", { withTimezone: true }),
     /** Lobby settings while status is "lobby" (null once the game starts). */
     lobby: jsonb("lobby").$type<LobbySettings>(),
     /**
@@ -86,7 +90,8 @@ export const phases = pgTable("phases", {
   status: text("status", { enum: ["open", "adjudicated"] }).notNull().default("open"),
   /** PhaseRecord (minus `before`) once adjudicated. */
   record: jsonb("record"),
-  trigger: text("trigger", { enum: ["all_submitted", "timer_expired", "auto", "imported"] }),
+  /** "time_limit": the game's time limit ran out while this phase was open, so it closed with the orders locked in by then. */
+  trigger: text("trigger", { enum: ["all_submitted", "timer_expired", "time_limit", "auto", "imported"] }),
   adjudicatedAt: timestamp("adjudicated_at", { withTimezone: true }),
   deadlineAt: timestamp("deadline_at", { withTimezone: true }),
   timerSetAt: timestamp("timer_set_at", { withTimezone: true }),

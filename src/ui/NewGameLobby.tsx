@@ -7,7 +7,7 @@ import { useState, type ReactNode } from "react"
 import type { LobbySettings } from "@/server/schema"
 import { Card, FieldError, Segmented, focusFirstInvalid, inputCls } from "./kit"
 import { FormWithSummary, Unset } from "./layout"
-import { BoardChoice, CountPicker, CreateButton, countHint, type CommonFields } from "./NewGameParts"
+import { BoardChoice, CountPicker, CreateButton, countHint, timeLimitSummary, type CommonFields } from "./NewGameParts"
 
 export const ASSIGNMENT_HINTS: Record<LobbySettings["assignment"], string> = {
   pick: "Each player claims an open power on their phone. You can still move people around before you start.",
@@ -34,6 +34,7 @@ export function NewGameLobby({ common, head }: { common: CommonFields; head: Rea
       playerCount: countMode === "fixed" ? count : null,
       assignment,
       physicalBoard,
+      timeLimitMinutes: common.timeLimitMinutes,
       creator: role === "observer" ? undefined : { name: yourName.trim(), role },
     }
   }
@@ -48,6 +49,7 @@ export function NewGameLobby({ common, head }: { common: CommonFields; head: Rea
     },
     { label: "Board", value: physicalBoard ? "Playing on a board" : "App only" },
     { label: "Games list", value: common.isPrivate ? "Private" : "Listed" },
+    { label: "Time limit", value: timeLimitSummary(common) },
     { label: "Invites", value: "One shared link" },
   ]
 
@@ -57,10 +59,11 @@ export function NewGameLobby({ common, head }: { common: CommonFields; head: Rea
       action={
         <CreateButton
           input={input}
-          check={() => (nameMissing ? "Enter your name." : null)}
+          check={() => common.timeLimitProblem ?? (nameMissing ? "Enter your name." : null)}
           next={(code) => `/g/${code}`}
           onProblem={() => {
             setMarking(true)
+            common.onProblem()
             focusFirstInvalid()
           }}
         />

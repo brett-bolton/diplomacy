@@ -9,6 +9,7 @@ A phone-first companion app for playing *Diplomacy* at the table, with or withou
   Either way, the creator can play, be a game master who doesn't play, or just set the game up.
 - Orders are built from lists of legal options and locked in with a 2-step submit.
 - An optional turn timer is run by the game master.
+- An optional time limit for the whole game is chosen when the game is created. Every screen counts it down. When it runs out, the open phase is adjudicated with the orders locked in by then and the game ends: whoever holds the most supply centers wins, and a tie is a shared win. The clock doesn't pause and the limit can't be changed.
 - Orders are adjudicated per the 5th edition (2008) rulebook, verified against the DATC test suite, with a plain-English explanation for every result.
 - Every phase is stored, so the group can step back through the game on the map.
 - A table view (`/g/<code>/tv`, opened from Game setup) puts the game on a TV everyone can see while they play on their phones. It shows the map with every territory named and supply-center counts, the timer, who's still ordering (never what), and a carousel of every turn: pick one (or use the arrow keys) to see its orders on the map. Each new turn is shown by itself as soon as it's adjudicated. It keeps the screen awake. Spectators get the same view on their Board tab; players see the map on their Orders tab.

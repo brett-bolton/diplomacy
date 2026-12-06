@@ -12,9 +12,9 @@ import { useGame } from "@/ui/hooks"
 import { Card, HomeLink, MessageScreen, linkCls, tabClass } from "@/ui/kit"
 import { OrdersPanel, draftsOnDevice } from "@/ui/OrdersPanel"
 import { GameSandbox } from "@/ui/GameSandbox"
+import { outcome } from "@/ui/result"
 import { PhaseHeader } from "@/ui/StatusBar"
 import { TableView } from "@/ui/TableView"
-import { powerName } from "@/ui/text"
 
 type Tab = "orders" | "board" | "history" | "sandbox" | "gm"
 
@@ -56,10 +56,11 @@ function GamePage() {
 
   if (!view) return <MessageScreen home={!!error}>{error?.message}</MessageScreen>
 
-  const result = view.game.result
+  const ended = view.game.result ? outcome(view.game.result, view.participants) : null
   // The player's drafts as they stand on this phone: the polled view can be a few seconds behind an order just written.
   const drafted = draftsOnDevice(code, view)
-  const winnerSeat = result?.kind === "victory" ? view.participants.find((p) => p.seat === result.seat) : undefined
+  // A game with a time limit has one more line in its header, until it ends.
+  const clock = view.game.status === "active" && !!view.game.endsAt
   // What to do on the physical board after the last turn, and what happened in it.
   const turnNotes = (
     <>
@@ -70,7 +71,7 @@ function GamePage() {
 
   return (
     // --sticky-top: the header's height, so a map kept in view on a laptop sits just below it.
-    <main className="safe-bottom mx-auto w-full max-w-md flex-1 px-3 lg:max-w-6xl lg:px-6 lg:[--sticky-top:8.25rem]">
+    <main className={`safe-bottom mx-auto w-full max-w-md flex-1 px-3 lg:max-w-6xl lg:px-6 ${clock ? "lg:[--sticky-top:9.5rem]" : "lg:[--sticky-top:8.25rem]"}`}>
       <div className="safe-top sticky top-0 z-30 -mx-3 border-b border-line-strong bg-bg/95 px-3 pt-3 backdrop-blur lg:-mx-6 lg:px-6">
         <PhaseHeader view={view} serverNow={serverNow} onExpire={onExpire} />
         <nav className="mt-2 flex gap-[22px] px-1" aria-label="Sections">
@@ -92,10 +93,10 @@ function GamePage() {
 
       <div className="space-y-3 py-3">
         {error ? <p className="text-sm text-warning">{error.message}</p> : null}
-        {result ? (
+        {ended ? (
           <Card className="p-5">
-            <p className="font-display text-lg font-semibold">{result.kind === "draw" ? "The game ended in a draw" : `${winnerSeat?.name ?? "A player"} wins`}</p>
-            {result.kind === "victory" ? <p className="text-sm text-text-2">{result.powers.map(powerName).join(", ")}</p> : null}
+            <p className="font-display text-lg font-semibold">{ended.title}</p>
+            {ended.detail ? <p className="text-sm text-text-2">{ended.detail}</p> : null}
           </Card>
         ) : null}
         {!view.me.participantId && !view.me.creator ? (

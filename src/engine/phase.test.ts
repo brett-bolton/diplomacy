@@ -10,6 +10,7 @@ import {
   powersToOrder,
   resolvePhase,
   seatPowers,
+  timeLimitResult,
   unplayedPowers,
   type GameState,
   type PhaseOrders,
@@ -190,5 +191,77 @@ describe("victory", () => {
     const owners: Record<string, Power> = {}
     for (const sc of ["bre", "par", "mar", "bel", "hol", "spa", "por", "lon", "edi", "lvp", "mun", "kie", "ber", "den", "tun", "rom", "nap", "ven"]) owners[sc] = "FRA"
     expect(checkVictory({ ...g, owners })).toEqual({ kind: "victory", seat: 2, powers: ["FRA"] })
+  })
+})
+
+describe("the game's time limit", () => {
+  /** A game with these centers owned and no others. */
+  const withOwners = (playerCount: number, owned: Partial<Record<Power, string[]>>): GameState => {
+    const owners: Record<string, Power> = {}
+    for (const [power, centers] of Object.entries(owned)) for (const sc of centers) owners[sc] = power as Power
+    return { ...newGame(playerCount), owners }
+  }
+
+  it("is won by the power holding the most supply centers", () => {
+    // A new game: Russia starts with 4 centers, everyone else with 3.
+    expect(timeLimitResult(newGame(7))).toEqual({ kind: "timeLimit", scope: "power", centers: 4, winners: [{ seat: 5, powers: ["RUS"] }] })
+    const g = withOwners(7, { FRA: ["par", "bre", "mar", "spa", "por"], ENG: ["lon", "edi", "lvp"], RUS: ["mos", "war", "sev", "stp"] })
+    expect(timeLimitResult(g)).toEqual({ kind: "timeLimit", scope: "power", centers: 5, winners: [{ seat: 2, powers: ["FRA"] }] })
+  })
+
+  it("is shared by everyone tied for the most", () => {
+    const g = withOwners(7, { FRA: ["par", "bre", "mar", "spa"], ENG: ["lon", "edi", "lvp"], RUS: ["mos", "war", "sev", "stp"], TUR: ["con", "ank", "smy", "bul"] })
+    expect(timeLimitResult(g)).toEqual({
+      kind: "timeLimit",
+      scope: "power",
+      centers: 4,
+      winners: [
+        { seat: 2, powers: ["FRA"] },
+        { seat: 5, powers: ["RUS"] },
+        { seat: 6, powers: ["TUR"] },
+      ],
+    })
+  })
+
+  it("counts each power on its own when a player holds several, and names one winner for two of theirs tied", () => {
+    // 4 players: England | Austria + France | Germany + Turkey | Russia + Italy.
+    // Austria + France hold 7 between them, but England's 5 beats either one.
+    const split = withOwners(4, { ENG: ["lon", "edi", "lvp", "nwy", "bel"], AUS: ["vie", "bud", "tri"], FRA: ["par", "bre", "mar", "spa"] })
+    expect(timeLimitResult(split)).toEqual({ kind: "timeLimit", scope: "power", centers: 5, winners: [{ seat: 0, powers: ["ENG"] }] })
+    const tied = withOwners(4, { ENG: ["lon", "edi", "lvp"], AUS: ["vie", "bud", "tri", "ser"], FRA: ["par", "bre", "mar", "spa"] })
+    expect(timeLimitResult(tied)).toEqual({ kind: "timeLimit", scope: "power", centers: 4, winners: [{ seat: 1, powers: ["AUS", "FRA"] }] })
+  })
+
+  it("never names a power nobody plays", () => {
+    // 5 players: Italy and Germany are left out. Germany holds the most centers on the map, and still can't win.
+    const g = withOwners(5, { GER: ["ber", "kie", "mun", "hol", "den"], ENG: ["lon", "edi", "lvp"], TUR: ["con", "ank", "smy"] })
+    expect(timeLimitResult(g)).toEqual({
+      kind: "timeLimit",
+      scope: "power",
+      centers: 3,
+      winners: [
+        { seat: 1, powers: ["ENG"] },
+        { seat: 4, powers: ["TUR"] },
+      ],
+    })
+  })
+
+  it("counts per player in the 2-player game, as its win does", () => {
+    // England + France + Russia start with 10 centers, Austria + Germany + Turkey with 9.
+    expect(timeLimitResult(newGame(2))).toEqual({ kind: "timeLimit", scope: "player", centers: 10, winners: [{ seat: 0, powers: ["ENG", "FRA", "RUS"] }] })
+    // St Petersburg lost to nobody: 9 each.
+    const level = { ...newGame(2) }
+    level.owners = Object.fromEntries(Object.entries(level.owners).filter(([sc]) => sc !== "stp"))
+    expect(timeLimitResult(level)).toEqual({
+      kind: "timeLimit",
+      scope: "player",
+      centers: 9,
+      winners: [
+        { seat: 0, powers: ["ENG", "FRA", "RUS"] },
+        { seat: 1, powers: ["AUS", "GER", "TUR"] },
+      ],
+    })
+    // Once the coin flip gives Italy to a player, its centers count for them.
+    expect(timeLimitResult({ ...newGame(2), italyControllerSeat: 1 })).toEqual({ kind: "timeLimit", scope: "player", centers: 12, winners: [{ seat: 1, powers: ["AUS", "GER", "TUR", "ITA"] }] })
   })
 })
