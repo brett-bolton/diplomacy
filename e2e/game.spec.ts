@@ -1,15 +1,16 @@
-import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test"
+import { expect, type BrowserContext, type Page } from "@playwright/test"
+import { test, type OpenContext } from "./fixtures"
 
 const PLAYERS = ["Anna", "Ben", "Cleo", "Dev", "Eli", "Fay", "Gus"] // AUS, ENG, FRA, GER, ITA, RUS, TUR
 
-async function newPhone(browser: Browser, contextOptions: Parameters<Browser["newContext"]>[0]): Promise<{ ctx: BrowserContext; page: Page }> {
-  const ctx = await browser.newContext(contextOptions)
+async function newPhone(openContext: OpenContext, contextOptions: Parameters<OpenContext>[0]): Promise<{ ctx: BrowserContext; page: Page }> {
+  const ctx = await openContext(contextOptions)
   return { ctx, page: await ctx.newPage() }
 }
 
-test("seven phones join by QR, order, lock in, and see the result explained", async ({ browser, playwright }, info) => {
+test("seven phones join by QR, order, lock in, and see the result explained", async ({ openContext, playwright }, info) => {
   const device = info.project.use
-  const creator = await newPhone(browser, device)
+  const creator = await newPhone(openContext, device)
   const p = creator.page
 
   // Create a 7-player game on a physical board (for the checklist below); Anna (Austria) is the game master.
@@ -31,7 +32,7 @@ test("seven phones join by QR, order, lock in, and see the result explained", as
     await expect(p.getByRole("img", { name: "QR code" })).toBeVisible()
     for (const via of ["Text", "Email"]) expect(decodeURIComponent((await p.getByRole("link", { name: via }).getAttribute("href"))!)).toContain(url)
     await p.getByRole("button", { name: "Close" }).click()
-    const phone = await newPhone(browser, device)
+    const phone = await newPhone(openContext, device)
     await phone.page.goto(url)
     await expect(phone.page).toHaveURL(new RegExp(`/g/${code}$`))
     phones[name] = phone.page

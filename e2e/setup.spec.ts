@@ -1,5 +1,6 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, type Page } from "@playwright/test"
 import { openPhase } from "./api"
+import { test } from "./fixtures"
 
 // Running a game after it's created: taking it off the games list, opening the
 // setup on another device with a manage link, the game master's share of the
@@ -35,7 +36,7 @@ async function newGame(page: Page): Promise<{ code: string; englandUrl: string }
 
 const listed = async (page: Page, code: string) => ((await (await page.request.get("/api/games")).json()).games as { code: string }[]).some((g) => g.code === code)
 
-test("the creator unlists the game and opens the setup on another device with a one-time link", async ({ page, browser }, info) => {
+test("the creator unlists the game and opens the setup on another device with a one-time link", async ({ page, openContext }, info) => {
   const { code } = await newGame(page)
   await page.goto(`/g/${code}/admin`)
   await expect(page.getByRole("link", { name: "‹ Home" })).toBeVisible()
@@ -50,7 +51,7 @@ test("the creator unlists the game and opens the setup on another device with a 
   expect(await listed(page, code)).toBe(false)
 
   // Another device can't see the setup until it opens a manage link.
-  const laptop = await (await browser.newContext(info.project.use)).newPage()
+  const laptop = await (await openContext(info.project.use)).newPage()
   await laptop.goto(`/g/${code}/admin`)
   await expect(laptop.getByText("Only the game's creator and its game master can see this page.")).toBeVisible()
 
@@ -71,15 +72,15 @@ test("the creator unlists the game and opens the setup on another device with a 
   await expect(laptop.getByRole("button", { name: "Invite Austria" })).toBeVisible()
 
   // The link worked once.
-  const other = await (await browser.newContext(info.project.use)).newPage()
+  const other = await (await openContext(info.project.use)).newPage()
   await other.goto(link)
   await expect(other.getByRole("heading", { name: "This link can't be used" })).toBeVisible()
   await expect(other.getByText(/already been used or replaced/)).toBeVisible()
 })
 
-test("the game master's phone runs the setup too, and can stop a timer; sealed orders stay on the map", async ({ page, browser }, info) => {
+test("the game master's phone runs the setup too, and can stop a timer; sealed orders stay on the map", async ({ page, openContext }, info) => {
   const { code, englandUrl } = await newGame(page)
-  const england = await (await browser.newContext(info.project.use)).newPage()
+  const england = await (await openContext(info.project.use)).newPage()
   await england.goto(englandUrl)
   await expect(england).toHaveURL(new RegExp(`/g/${code}$`))
 
