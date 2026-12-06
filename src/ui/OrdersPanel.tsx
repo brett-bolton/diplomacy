@@ -17,6 +17,25 @@ import { abbr, newRequestId, orderNotation, orderPlain, placeName, placeWithAbbr
 
 type Drafts = Record<string, AnyOrder[]>
 
+/**
+ * The orders as last edited on this device, per game and phase. The Orders tab
+ * is rebuilt each time it's opened, and the polled game can be a few seconds
+ * behind a draft that was only just saved: coming back from another tab must
+ * show what the player wrote, not that older copy (their next edit would save
+ * it over the newer one).
+ */
+const edited = new Map<string, Drafts>()
+const draftKey = (code: string, phaseId: number) => `${code}:${phaseId}`
+
+/** The player's drafts for the open phase: as edited on this device if they have been, else the server's copy. */
+export function draftsOnDevice(code: string, view: GameView): { power: Power; orders: AnyOrder[] }[] {
+  const local = edited.get(draftKey(code, view.phase.id))
+  // Once locked in, the server's copy is what counts.
+  if (!local || view.myOrders.some((o) => o.status === "submitted")) return view.myOrders
+  const all: Drafts = { ...Object.fromEntries(view.myOrders.map((o) => [o.power, o.orders])), ...local }
+  return Object.entries(all).map(([power, orders]) => ({ power: power as Power, orders }))
+}
+
 /** `top` (the board checklist, last turn) goes above the orders: beside the map on a laptop. */
 export function OrdersPanel({ view, code, onChanged, top }: { view: GameView; code: string; onChanged: () => void; top?: ReactNode }) {
   const state = view.state
@@ -24,8 +43,10 @@ export function OrdersPanel({ view, code, onChanged, top }: { view: GameView; co
   const required = view.powers.filter((p) => p.required && myPowers.includes(p.power)).map((p) => p.power)
   const allSubmitted = required.length > 0 && required.every((p) => view.powers.find((x) => x.power === p)?.submitted)
 
-  // Drafts start from what the server has, once per phase.
-  const [drafts, setDrafts] = useState<Drafts>(() => Object.fromEntries(view.myOrders.map((o) => [o.power, o.orders])))
+  // Drafts start from this device's own edits for the phase, or else from what the server has.
+  const key = draftKey(code, view.phase.id)
+  const [drafts, setDrafts] = useState<Drafts>(() => edited.get(key) ?? Object.fromEntries(view.myOrders.map((o) => [o.power, o.orders])))
+  const latest = useRef(drafts)
   const [saving, setSaving] = useState<"idle" | "saving" | "saved" | "error">("idle")
   const [saveError, setSaveError] = useState<string | null>(null)
   const [step, setStep] = useState<"edit" | "review" | "confirm">("edit")
@@ -40,7 +61,10 @@ export function OrdersPanel({ view, code, onChanged, top }: { view: GameView; co
 
   const setPowerOrders = useCallback(
     (power: Power, orders: AnyOrder[]) => {
-      setDrafts((d) => ({ ...d, [power]: orders }))
+      const next = { ...latest.current, [power]: orders }
+      latest.current = next
+      edited.set(key, next)
+      setDrafts(next)
       setSaving("saving")
       clearTimeout(timers.current[power])
       timers.current[power] = setTimeout(async () => {
@@ -56,7 +80,7 @@ export function OrdersPanel({ view, code, onChanged, top }: { view: GameView; co
         }
       }, 400)
     },
-    [code, phaseId, onChanged],
+    [code, phaseId, key, onChanged],
   )
 
   // With nothing to write, the Orders tab is still the player's map: the board as it stands, to look at while waiting.

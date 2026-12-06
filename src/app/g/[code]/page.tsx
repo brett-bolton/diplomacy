@@ -10,7 +10,7 @@ import { LastTurnCard } from "@/ui/LastTurnCard"
 import { Lobby } from "@/ui/Lobby"
 import { useGame } from "@/ui/hooks"
 import { Card, HomeLink, MessageScreen, linkCls, tabClass } from "@/ui/kit"
-import { OrdersPanel } from "@/ui/OrdersPanel"
+import { OrdersPanel, draftsOnDevice } from "@/ui/OrdersPanel"
 import { GameSandbox } from "@/ui/GameSandbox"
 import { PhaseHeader } from "@/ui/StatusBar"
 import { TableView } from "@/ui/TableView"
@@ -57,6 +57,8 @@ function GamePage() {
   if (!view) return <MessageScreen home={!!error}>{error?.message}</MessageScreen>
 
   const result = view.game.result
+  // The player's drafts as they stand on this phone: the polled view can be a few seconds behind an order just written.
+  const drafted = draftsOnDevice(code, view)
   const winnerSeat = result?.kind === "victory" ? view.participants.find((p) => p.seat === result.seat) : undefined
   // What to do on the physical board after the last turn, and what happened in it.
   const turnNotes = (
@@ -113,8 +115,8 @@ function GamePage() {
             <GameSandbox
               key={view.phase.id}
               game={view.state}
-              myOrders={view.myOrders}
-              intro={`Starts from the board as it stands${view.myOrders.some((s) => s.orders.length) ? ", with your drafted orders" : ""}. Give orders for every power and play on through retreats and Winter. Nothing here is submitted or seen by anyone else.`}
+              myOrders={drafted}
+              intro={`Starts from the board as it stands${drafted.some((s) => s.orders.length) ? ", with your drafted orders" : ""}. Give orders for every power and play on through retreats and Winter. Nothing here is submitted or seen by anyone else.`}
             />
           </div>
         ) : null}
