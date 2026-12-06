@@ -4,10 +4,12 @@ The look is called **Dispatch**: a war-office desk. Paper, ink rules, one oxbloo
 
 Sources of truth: tokens in `src/app/globals.css`, shared components in `src/ui/kit.tsx` and `src/ui/layout.tsx`, power colors in `src/map/colors.ts`, order wording in `src/ui/text.ts`.
 
+The wording rules (section 8) cover every string a player can read, wherever it is built. Besides `src/ui` and `src/app`, that means the engine's explanations, summaries and checklists (`src/engine/adjudicate/explain.ts`, `src/engine/summary.ts`, `src/engine/checklist.ts`, `src/engine/custom.ts`) and the server's error messages (`src/server/games.ts`, `src/server/http.ts`).
+
 ## 1. Principles
 
 1. **The table comes first.** People are playing a board game together. A screen says what to do next in one glance, then gets out of the way.
-2. **Phone first, thumb first.** Design at 375px wide. Laptops get a second column at `lg` (1024px); there are no other breakpoints. The table view (`/g/[code]/tv`) is the only screen designed for a TV.
+2. **Phone first, thumb first.** Design at 375px wide. Laptops get a second column at `lg` (1024px). The Sheet alone uses `sm:`, to turn from a bottom sheet into a centered dialog. There are no other breakpoints. The table view (`/g/[code]/tv`) is the only screen designed for a TV.
 3. **Paper, not plastic.** No shadows for depth, no gradients, no rounded pills, no icons where a word will do. Hierarchy comes from type, rules and space.
 4. **One accent.** Oxblood marks the thing to do or the thing selected. Everything else is ink on paper.
 5. **Plain words.** Say it the way one player would say it to another across the table.
@@ -74,7 +76,7 @@ One scale. Use the named class; write `text-[Npx]` only for the three steps that
 
 - **Corners:** `rounded-sm` (2px) on every box, button and field. `rounded-full` on dots and the switch. No other radius class.
 - **Borders are 1px.** `border-line` for card edges, dividers (`divide-line`) and fields. `border-line-strong` under the sticky header. `border-text` is an **ink rule**: map plates, the top of a sheet, the top of a sticky action bar. Secondary buttons use `border-text/70`.
-- **No shadows.** The one exception is the Sheet's lifted edge, which the kit owns.
+- **No shadows**, with three exceptions, all for things that sit on top of other content: the Sheet's lifted edge and the switch knob (both owned by the kit), and the table view's banner over the map. The table view also draws the double rule under its headers with a hard-offset `shadow-[0_5px_0_-3px_var(--text)]`: that is an ink rule, not a shadow.
 - **Card padding:** `p-4`. Use `p-5` for a card that stands alone as a message (loading, error, result, home page) and `p-3` for dense cards repeated once per power.
 - **Gaps:** 12px (`space-y-3`) between cards on game screens, 16px (`space-y-4`) on setup and form pages, 8px (`gap-2`) between sibling buttons, 12px (`gap-3`) between the two ends of a row.
 - **Page shell:** `<main className="safe-top safe-bottom mx-auto w-full max-w-md flex-1 px-4 py-8 lg:max-w-5xl lg:px-6 lg:py-12">`. Map screens use `px-3` and `lg:max-w-6xl`. `safe-top` and `safe-bottom` are required on every page: the app runs from the home screen.
@@ -82,7 +84,15 @@ One scale. Use the named class; write `text-[Npx]` only for the three steps that
 
 ## 5. Components
 
-Import from `src/ui/kit.tsx`. Do not restyle a `<button>`, `<a>` or `<input>` by hand when one of these fits.
+Do not restyle a `<button>`, `<a>` or `<input>` by hand when one of these fits. Where they live today:
+
+| File | Exports |
+|---|---|
+| `src/ui/kit.tsx` | `Button`, `HomeLink`, `Card`, `Plate`, `Pill`, `Switch`, `ErrorText`, `Sheet`, `ChoiceList`, `Choice`, `tabClass`, `SealIcon` |
+| `src/ui/NewGameParts.tsx` | `Segmented`, `CountPicker`, `inputCls`, `FieldError`, `focusFirstInvalid`, `CreateButton` |
+| `src/ui/ShareLink.tsx` | `ShareLink`, `QrCode` |
+| `src/ui/layout.tsx` | `MapLayout`, `FormWithSummary`, `Columns`, `Unset` |
+| `src/map/Board.tsx` | `Board`, `PieceIcon`, `CenterCounts` |
 
 **Button**: 44px high, 17px text.
 
@@ -180,7 +190,11 @@ The app talks to one player as **you**, in the present tense, the way a patient 
 | phone / device | | "Phone" for a player's own. "Device" when it may be a computer. |
 | tap | click, press | |
 
-**Order notation** is standard shorthand in Courier, built by `orderNotation()`: `A Par - Bur`, `F Nth C A Lon - Bel`, `A Mun S A Par - Bur`, `F Nth H`. A spaced hyphen, never an arrow. Wherever a player reads their own orders, the plain line from `orderPlain()` sits under it: "Move to Burgundy". Do not write order text by hand.
+**Orders and results** are both set in Courier, and they use different marks.
+
+- **An order, as a player writes it**, is standard shorthand with a spaced hyphen, built by `orderNotation()`: `A Par - Bur`, `F Nth C A Lon - Bel`, `A Mun S A Par - Bur`, `F Nth H`. Wherever a player reads their own orders, the plain line from `orderPlain()` sits under it: "Move to Burgundy".
+- **A result**, what happened or what to move on the board, uses an arrow: `F Nth → Hel`, `F Nth → Hel failed`, `F Nth retreated → Hel`, `Move F Nth → Hel`. These are built in `src/engine/summary.ts` (the last-turn card) and `src/engine/checklist.ts` (the board checklist).
+- Never an arrow in an order, never a hyphen in a result. Do not write either by hand in a component: call the builders.
 
 **Capitals.** Sentence case for everything: titles, buttons, tabs, labels. Capitals only for the first word, proper nouns (Diplomacy, powers, provinces, seasons) and a tab named in a sentence ("See every order in History").
 
@@ -190,7 +204,7 @@ The app talks to one player as **you**, in the present tense, the way a patient 
 
 - No em dashes. Use a colon or a comma inside a sentence.
 - "·" joins bits of metadata: "Spring 1901 · 7 players".
-- "+" joins powers one player holds: "England + France". "→" shows a change: "neutral → France".
+- "+" joins powers one player holds: "England + France". "→" shows a change or a result: "neutral → France", "F Nth → Hel".
 - "…" (one character) ends an in-progress label ("Saving draft…") and a placeholder option ("Province…").
 - "›" ends a forward link; "‹" starts a back link.
 - Full sentences end with a period, including errors and hints. Labels, buttons, pills and titles do not.
@@ -228,23 +242,42 @@ Never "please", "sorry", "oops", "successfully" or "invalid".
 
 ## 9. Checks before you ship
 
-Each of these should print nothing for files you touched (run from the repo root):
+Paste this once (zsh or bash, from the repo root). `check` searches only the `src` files your branch changed, and skips comment lines and tests:
 
 ```bash
-grep -rnE 'text-\[(13|15|17|30)px\]' src/ui src/app src/map          # use text-xs, text-sm, text-base, text-3xl
-grep -rnE 'rounded(-(md|lg|xl|2xl|3xl|\[[^]]*\]))?["` ]' src/ui src/app src/map  # only rounded-sm and rounded-full
-grep -rnE '#[0-9a-fA-F]{3,8}\b|bg-white|text-black' src/ui src/app --include='*.tsx'  # except the QR code and themeColor
-grep -rnE '\b(min-h|h)-(8|9|10)\b' src/ui src/app src/map             # tap targets under 44px (except the map's zoom buttons)
-grep -rn  '—' src/ui src/app --include='*.tsx' | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(//|\*|/\*|\{/\*)'  # em dashes outside comments
-grep -rniE 'empire|territor|centre|colour' src/ui src/app --include='*.tsx'  # in text a player reads
-grep -rnE 'outline-none' src/ui src/app src/map                        # except the Sheet container
+check() {
+  { git diff --name-only -z --diff-filter=d "$(git merge-base origin/main HEAD)" -- src
+    git ls-files -z --others --exclude-standard -- src
+  } | grep -zE "${2:-.}" | grep -zvE '__tests__|\.test\.|\.snap$|\.md$' |
+    xargs -0 grep -nE -- "$1" /dev/null |
+    grep -vE '^[^:]+:[0-9]+:[[:space:]]*(//|\*|/\*|\{/\*)'
+}
+ui='\.tsx$'
 ```
+
+Then run:
+
+```bash
+check 'text-\[(13|15|17|30)px\]' "$ui"                                   # use text-xs, text-sm, text-base, text-3xl
+check 'rounded(-(md|lg|xl|2xl|3xl|\[[^]]*\]))?["` ]' "$ui"                # only rounded-sm and rounded-full
+check '#[0-9a-fA-F]{3,8}\b|bg-white|text-black' 'src/(ui|app)/.*\.tsx$'  # except the QR code and themeColor
+check '\b(min-h|h)-(8|9|10)\b' "$ui"                                     # tap targets under 44px (except the map's zoom buttons)
+check 'outline-none' "$ui"                                               # except the Sheet container
+check '—'                                                                # em dashes, in ui, app, engine and server text
+check '[Ee]mpire|[Tt]erritor|[Cc]entre|[Cc]olour'                        # say power, province, center, color
+```
+
+Reading the output:
+
+- **Nothing printed** is the goal for lines you wrote.
+- **A hit on a line you did not touch** in a file you changed is an old gap from section 10. Fix it if it is small; otherwise leave it and say so in the pull request.
+- **The last two checks are about words a player reads.** A hit on a code identifier (a type named `Territory`) is not a wording error.
 
 Then look at the screen in day and night, at phone and laptop width.
 
 ## 10. Open gaps
 
-Where the code does not follow this file yet. Fix a row, delete the row. New work follows the rule, not the existing code. Line numbers are from the `fix/review-followups` work, 5 December 2026.
+Where the code does not follow this file yet. Fix a row, delete the row. New work follows the rule, not the existing code. Line numbers are from `main` at `20542c8`, 5 December 2026.
 
 | # | Where | What | Rule | Fix |
 |---|---|---|---|---|
@@ -254,19 +287,22 @@ Where the code does not follow this file yet. Fix a row, delete the row. New wor
 | 4 | `app/globals.css` | No focus style is defined; only the browser default shows, and it is faint on `accent` fills. | 6.2 | Add `:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }`. |
 | 5 | `ui/NewGameParts.tsx:62,69`; `ui/NewGameNames.tsx:135`; `app/new/page.tsx:55`; `app/g/[code]/admin/page.tsx:119`; `ui/TableView.tsx:461` | "empire", "territory", "Supply centres". | 8 terms | "power", "province", "Supply centers". |
 | 6 | `app/page.tsx:19`; `ui/GameSandbox.tsx:143,263` | "Start a Game", "Reset Board". | 8 capitals | Sentence case. Update `e2e/sandbox.spec.ts:88`. |
-| 7 | `ui/StatusBar.tsx:57`; `ui/OrdersPanel.tsx:284,449,711,838`; `ui/GameSandbox.tsx:210`; `ui/Sandbox.tsx:226`; `ui/NewGameNames.tsx:174,200,203`; `ui/TableView.tsx:200` | Em dashes in 11 strings. | 8 punctuation | Colon or comma; "·" in the option lists; "No power yet" for the lone dash. |
-| 8 | `app/g/[code]/admin/page.tsx:100,104` | Button reads "New link" but is named "Invite Sam"; "Reset phone" is named "Reset Sam's phone". | 6.4 | "New link for Sam", "Reset phone for Sam". |
-| 9 | `ui/NewGameParts.tsx:34,73`; `ui/kit.tsx` (`Choice boxed`); the three Orders / Result toggles; `ui/Sandbox.tsx:354` | Six hand-built side-by-side selectors with three heights and two radii. | 5 Segmented | Move `Segmented` into the kit; use it for all; drop `boxed`. |
-| 10 | `app/page.tsx:17,26`; `app/g/[code]/admin/page.tsx:122,125`; `ui/ShareLink.tsx:7` | `<Button>` nested in `<Link>`; secondary button classes copied into `linkBtn`. | 5 Button | Export `buttonClass(variant)` from the kit and put it on the link. |
-| 11 | `inputCls` (`ui/NewGameParts.tsx:12`), `ui/Lobby.tsx:21`, `ui/GmPanel.tsx:96`, `app/j/[code]/page.tsx:90`, `ui/Sandbox.tsx:345,584`; unit rows in `ui/Sandbox.tsx`, `ui/GameSandbox.tsx`; `ui/ChecklistBanner.tsx:34`; `ui/CenterOwners.tsx`; `map/Board.tsx:418` | `rounded-xl`, `rounded-lg`, `rounded-md`, `rounded-[3px]` (19 uses); the field class is written out five times. | 4 corners, 5 Fields | `rounded-sm`; move `inputCls` into the kit and use it everywhere. |
-| 12 | 30 × `text-[15px]`, 6 × `text-[17px]`, 5 × `text-[13px]`, 3 × `text-[30px]`; off-scale 12, 14, 16, 20, 22, 24 and 36px (about 20 uses) | 19 font sizes where the scale has 8. | 3 scale | Named class where one exists; nearest step otherwise (24 → 26 in the phase header). |
-| 13 | `ui/GmPanel.tsx:51` | The game master's timer is 36px Newsreader; every other timer is Fraunces. | 3 faces | `font-display text-[26px]`. |
-| 14 | `ui/NewGameLobby.tsx:93`; `ui/NewGameNames.tsx:152,189` | Inline errors have no period ("Enter your name"); the same message above the button has one. | 8 punctuation | Add the period. |
-| 15 | `HomeLink` in `ui/kit.tsx` (underline on hover only); back links in `ui/OrdersPanel.tsx:512,593,633`; "Hide" / "Show" in `ui/LastTurnCard.tsx`, `ui/ChecklistBanner.tsx` | Text links styled three ways: underlined, underlined on hover, not underlined. | 5 Text link | Always underlined. |
-| 16 | `ui/StatusBar.tsx:41,46`; `ui/kit.tsx:162`; `rubric` const in `ui/TableView.tsx:354` | The eyebrow style is written out each time; the table view has its own rubric. | 3 scale | Add an `.eyebrow` class beside `.rubric` in `globals.css`. |
-| 17 | `ui/kit.tsx:150` (Sheet backdrop `#1f1a14`), `ui/kit.tsx:90` (switch knob `bg-white`), `ui/TableView.tsx:139-141` (seal) | Raw colors in components. | 2 | Add `--scrim` and `--knob` variables; draw the seal with `accent` and `accent-text`. |
-| 18 | `ui/ChecklistBanner.tsx:20` | The show/hide button has no `aria-expanded` (the same button in `LastTurnCard` has it). | 6.5 | Add it. |
-| 19 | `inputCls` and the other field classes | Field borders use `line` (1.4:1 against `surface`), so a field's edge is hard to see. | 2 contrast | Use `border-line-strong`, or darken that token to reach 3:1. |
-| 20 | `app/g/[code]/page.tsx:61`; `ui/HistoryView.tsx:41`; the `Suspense` fallbacks | "Loading…", "Loading game…", "Loading history…" in four different wrappers. | 5 Loading | One "Loading…" pattern. |
-| 21 | `app/j/[code]/page.tsx` (two `p-6` cards) | Card padding off the scale. | 4 padding | `p-5`. |
-| 22 | `app/globals.css` (`.plate`) | Unused: the `Plate` component replaced it. | 1.6 | Delete. |
+| 7 | `ui/StatusBar.tsx:57`; `ui/OrdersPanel.tsx:284,449,711,838`; `ui/GameSandbox.tsx:210`; `ui/Sandbox.tsx:226`; `ui/NewGameNames.tsx:174,200,203`; `ui/TableView.tsx:200` | Em dashes in 11 strings in `src/ui`. | 8 punctuation | Colon or comma; "·" in the option lists; "No power yet" for the lone dash. |
+| 8 | `engine/adjudicate/explain.ts:81,90,121,126,129,146,161,181,182`; `server/games.ts:42` | Em dashes in 10 verdicts shown in History ("Fails — convoy disrupted", "Illegal — treated as a hold") and in "Time's up — orders are closed." | 8 punctuation | Colon or comma ("Fails: convoy disrupted"); regenerate the DATC explanation snapshots. |
+| 9 | `server/games.ts:203`; `server/http.ts:39,41` | "Invalid request.", "Invalid JSON." | 8 errors | Say what to do: "That request couldn't be read. Reload and try again." |
+| 10 | `engine/custom.ts:56` | "No unit may be in Italian territory (…)" | 8 terms | "No unit may be in an Italian province (…)". |
+| 11 | `app/g/[code]/admin/page.tsx:100,104` | Button reads "New link" but is named "Invite Sam"; "Reset phone" is named "Reset Sam's phone". | 6.4 | "New link for Sam", "Reset phone for Sam". |
+| 12 | `ui/NewGameParts.tsx:33,72`; `ui/kit.tsx` (`Choice boxed`); the three Orders / Result toggles; `ui/Sandbox.tsx:354` | Six hand-built side-by-side selectors with three heights and two radii. | 5 Segmented | Move `Segmented` into the kit; use it for all; drop `boxed`. |
+| 13 | `app/page.tsx:17,26`; `app/g/[code]/admin/page.tsx:122,125`; `ui/ShareLink.tsx:7` | `<Button>` nested in `<Link>`; secondary button classes copied into `linkBtn`. | 5 Button | Export `buttonClass(variant)` from the kit and put it on the link. |
+| 14 | `inputCls` (`ui/NewGameParts.tsx:12`), `ui/Lobby.tsx:21`, `ui/GmPanel.tsx:96`, `app/j/[code]/page.tsx:90`, `ui/Sandbox.tsx:345,584`; unit rows in `ui/Sandbox.tsx`, `ui/GameSandbox.tsx`; `ui/ChecklistBanner.tsx:34`; `ui/CenterOwners.tsx`; `map/Board.tsx:418` | `rounded-xl`, `rounded-lg`, `rounded-md`, `rounded-[3px]` (19 uses); the field class is written out five times. | 4 corners, 5 Fields | `rounded-sm`; move `inputCls` into the kit and use it everywhere. |
+| 15 | 30 × `text-[15px]`, 6 × `text-[17px]`, 5 × `text-[13px]`, 3 × `text-[30px]`; off-scale 12, 14, 16, 20, 22, 24 and 36px (about 20 uses) | 19 font sizes where the scale has 8. | 3 scale | Named class where one exists; nearest step otherwise (24 → 26 in the phase header). |
+| 16 | `ui/GmPanel.tsx:51` | The game master's timer is 36px Newsreader; every other timer is Fraunces. | 3 faces | `font-display text-[26px]`. |
+| 17 | `ui/NewGameLobby.tsx:93`; `ui/NewGameNames.tsx:152,189` | Inline errors have no period ("Enter your name"); the same message above the button has one. | 8 punctuation | Add the period. |
+| 18 | `HomeLink` in `ui/kit.tsx` (underline on hover only); back links in `ui/OrdersPanel.tsx:512,593,633`; "Hide" / "Show" in `ui/LastTurnCard.tsx`, `ui/ChecklistBanner.tsx` | Text links styled three ways: underlined, underlined on hover, not underlined. | 5 Text link | Always underlined. |
+| 19 | `ui/StatusBar.tsx:41,46`; `ui/kit.tsx:162`; `rubric` const in `ui/TableView.tsx:354` | The eyebrow style is written out each time; the table view has its own rubric. | 3 scale | Add an `.eyebrow` class beside `.rubric` in `globals.css`. |
+| 20 | `ui/kit.tsx:150` (Sheet backdrop `#1f1a14`), `ui/kit.tsx:90` (switch knob `bg-white`), `ui/TableView.tsx:139-141` (seal), shadow colors in `ui/kit.tsx:157` and `ui/TableView.tsx:320` | Raw colors in components. | 2 | Add `--scrim`, `--knob` and `--shadow` variables; draw the seal with `accent` and `accent-text`. |
+| 21 | `ui/ChecklistBanner.tsx:20` | The show/hide button has no `aria-expanded` (the same button in `LastTurnCard` has it). | 6.5 | Add it. |
+| 22 | `inputCls` and the other field classes | Field borders use `line` (1.4:1 against `surface`), so a field's edge is hard to see. | 2 contrast | Use `border-line-strong`, or darken that token to reach 3:1. |
+| 23 | `app/g/[code]/page.tsx:61`; `ui/HistoryView.tsx:41`; the `Suspense` fallbacks | "Loading…", "Loading game…", "Loading history…" in four different wrappers. | 5 Loading | One "Loading…" pattern. |
+| 24 | `app/j/[code]/page.tsx` (two `p-6` cards) | Card padding off the scale. | 4 padding | `p-5`. |
+| 25 | `app/globals.css` (`.plate`) | Unused: the `Plate` component replaced it. | 1.6 | Delete. |
