@@ -30,7 +30,7 @@ export function PhaseHeader({
     el.classList.add("flash")
   }, [label])
 
-  // The phase label is 24px, not the 26px title step: at 26px "Spring 1901 · Orders" no longer fits beside a running timer on a 375px phone.
+  // The phase title is its own 24px step (text-2xl), not the 26px title step: at 26px "Spring 1901 · Orders" no longer fits beside a running timer on a 375px phone.
   const tone = left === null ? "" : left === 0 || left < 60 ? "text-danger" : left < 300 ? "text-warning" : "text-text"
   const who = view.me.powers.map(powerName).join(" & ")
 
@@ -40,7 +40,7 @@ export function PhaseHeader({
         {viewing ? (
           <>
             <p className="eyebrow truncate">Current: {label}</p>
-            <p className="truncate font-display text-[24px] font-semibold leading-tight">Viewing {viewing}</p>
+            <p className="truncate font-display text-2xl font-semibold leading-tight">Viewing {viewing}</p>
           </>
         ) : (
           <>
@@ -48,7 +48,7 @@ export function PhaseHeader({
               {who ? `${who} · ` : ""}
               {view.game.name} · {view.game.code}
             </p>
-            <p className="truncate font-display text-[24px] font-semibold leading-tight">{view.game.status === "finished" ? "Game over" : label}</p>
+            <p className="truncate font-display text-2xl font-semibold leading-tight">{view.game.status === "finished" ? "Game over" : label}</p>
           </>
         )}
       </div>
