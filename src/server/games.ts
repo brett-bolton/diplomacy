@@ -39,7 +39,7 @@ export class GameError extends Error {
   }
 }
 
-const TIMES_UP = "Time's up — orders are closed."
+const TIMES_UP = "Time's up: orders are closed."
 
 const fail = (status: number, message: string): never => {
   throw new GameError(status, message)
@@ -200,7 +200,7 @@ function parseCustomPosition(raw: unknown): CustomPosition {
 }
 
 export async function createGame(db: Db, raw: CreateGameInput): Promise<{ code: string; creatorToken: string; deviceToken?: string }> {
-  if (!isRecord(raw)) fail(400, "Invalid request.")
+  if (!isRecord(raw)) fail(400, "That request couldn't be read. Reload and try again.")
   const input = raw
   if (input.name !== undefined && input.name !== null && typeof input.name !== "string") fail(400, "The game name must be text.")
   const name = input.name?.trim() || "Diplomacy"

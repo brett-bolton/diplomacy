@@ -159,6 +159,6 @@ describe("custom position", () => {
 
   it("closes Italy before 1915 in the 2-player game", () => {
     const r = checkCustomPosition({ year: 1914, season: "fall", units: [u("AUS", "A", "ven")], owners: {} }, 2)
-    expect(r.errors).toContain("No unit may be in Italian territory (Venice) in 1914.")
+    expect(r.errors).toContain("No unit may be in an Italian province (Venice) in 1914.")
   })
 })

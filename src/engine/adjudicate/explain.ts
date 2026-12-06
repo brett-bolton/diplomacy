@@ -78,7 +78,7 @@ export function explainMovement(result: MovementResult): Map<ProvinceId, Explana
     const note = notation(o.unit, o.order, unitAt)
 
     if (o.illegal) {
-      verdict = "Illegal — treated as a hold"
+      verdict = "Illegal: treated as a hold"
       const why = o.illegal === "same-province" && o.order.kind !== "move" ? "the supported unit would be moving to the province it's already in" : ILLEGAL_TEXT[o.illegal]
       reasons.push(`This order can't be carried out: ${why}. The unit holds instead.`)
     } else if (o.order.kind === "move" && o.move) {
@@ -87,7 +87,7 @@ export function explainMovement(result: MovementResult): Map<ProvinceId, Explana
       const counted = m.supports.filter((s) => s.counted)
       const supportText = counted.length ? ` (${unitLabel(o.unit)} + support from ${counted.map((s) => label(s.from)).join(", ")})` : ""
       if (m.convoy && !m.convoy.pathOk) {
-        verdict = "Fails — convoy disrupted"
+        verdict = "Fails: convoy disrupted"
         reasons.push(`The army needed a convoy, and no convoy route made it through${m.convoy.fleets.length ? ` (fleets: ${m.convoy.fleets.map(abbr).join(", ")})` : ""}. It stays in ${abbr(here)}.`)
       } else {
         if (m.convoy) reasons.push(`Convoyed via ${m.convoy.fleets.map(abbr).join(" → ")}.`)
@@ -118,15 +118,15 @@ export function explainMovement(result: MovementResult): Map<ProvinceId, Explana
           else if (m.prevents.length) reasons.push(`${m.attack} beats every rival move into ${abbr(dest)}.`)
           if (opp.kind === "hold" && opp.occupied && !opp.unitMovedAway) reasons.push(`${label(dest)} is dislodged.`)
         } else if (m.ownUnit) {
-          verdict = "Fails — own unit in the way"
+          verdict = "Fails: own unit in the way"
         } else {
           const lostToOpp = contested && m.attack <= opp.strength
           const rivals = m.prevents.filter((p) => p.strength >= m.attack)
           if (lostToOpp) {
-            verdict = opp.kind === "defend" ? "Fails — lost the head-to-head" : "Fails — not strong enough"
+            verdict = opp.kind === "defend" ? "Fails: lost the head-to-head" : "Fails: not strong enough"
             reasons.push(`${plural(m.attack, "point")} of attack isn't more than the ${def} strength of ${opp.strength}.`)
           } else {
-            verdict = rivals.some((r) => r.strength === m.attack) ? "Bounced" : "Fails — beaten by a stronger move"
+            verdict = rivals.some((r) => r.strength === m.attack) ? "Bounced" : "Fails: beaten by a stronger move"
             reasons.push(`${plural(m.attack, "point")} of attack isn't more than the rival's ${rivals[0]?.strength ?? 0}, so the move bounces.`)
           }
         }
@@ -143,7 +143,7 @@ export function explainMovement(result: MovementResult): Map<ProvinceId, Explana
         verdict = "Support cut"
         reasons.push(`${label(s.by)} attacked ${abbr(here)}, cutting the support.`)
       } else if (s.status === "dislodged") {
-        verdict = "Support cut — dislodged"
+        verdict = "Support cut: dislodged"
         reasons.push(`The supporting unit was dislodged by ${label(s.by)}.`)
       } else if (s.status === "void") {
         verdict = "No effect"
@@ -158,7 +158,7 @@ export function explainMovement(result: MovementResult): Map<ProvinceId, Explana
         verdict = "No effect"
         reasons.push(`${label(o.order.from)} wasn't ordered to move to ${abbr(o.order.to)} by convoy.`)
       } else if (o.paradox === "szykman") {
-        verdict = "Convoy fails — paradox"
+        verdict = "Convoy fails: paradox"
         reasons.push("This convoy was part of a convoy paradox. Under the Szykman rule, the convoying fleet holds and the convoy fails.")
       } else if (o.success) {
         verdict = "Convoyed"
@@ -178,8 +178,8 @@ export function explainMovement(result: MovementResult): Map<ProvinceId, Explana
     if (o.paradox === "circular-movement") reasons.push("Part of a circular movement: all units in the circle move.")
     if (o.dislodgedBy) {
       reasons.push(`Dislodged by ${label(o.dislodgedBy.from)}${o.dislodgedBy.viaConvoy ? " (convoyed)" : ""}.`)
-      if (o.success && o.order.kind !== "move") verdict += " — but dislodged"
-      else if (!o.success && o.order.kind !== "hold") verdict += " — and dislodged"
+      if (o.success && o.order.kind !== "move") verdict += ", but dislodged"
+      else if (!o.success && o.order.kind !== "hold") verdict += ", and dislodged"
       else if (o.order.kind === "hold") verdict = "Dislodged"
     }
     out.set(here, { notation: note, verdict, success: o.success, reasons })
