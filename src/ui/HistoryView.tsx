@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import type { Explanation } from "@/engine/adjudicate/explain"
+import { explainMovement, type Explanation } from "@/engine/adjudicate/explain"
 import { locKey, type Power, type Unit } from "@/engine/types"
 import type { DrawnOrder } from "@/map/Board"
 import { Board } from "@/map/Board"
@@ -139,6 +139,21 @@ export function drawnForRecord(r: HistoryEntry["record"]): DrawnOrder[] {
   return out
 }
 
+/**
+ * The explanations of a movement result, written now from what the turn saved.
+ * A turn also saves the text it was explained with when it was adjudicated
+ * (`record.explanations`), but that keeps the wording of the code that ran
+ * then; writing it again here means an old turn reads the same as a new one.
+ * The saved text is the fallback if a saved result can't be explained.
+ */
+function explain(movement: NonNullable<NonNullable<HistoryEntry["record"]>["movement"]>) {
+  try {
+    return explainMovement(movement)
+  } catch {
+    return undefined
+  }
+}
+
 /** Per-power list of every order's result, each expandable to its explanation. */
 export function Results({ record, units, year }: { record: NonNullable<HistoryEntry["record"]>; units: Unit[]; year: number }) {
   const r = record
@@ -148,9 +163,10 @@ export function Results({ record, units, year }: { record: NonNullable<HistoryEn
     const add = (power: Power, row: { key: string; title: string; verdict: string; success: boolean; reasons: string[] }) => {
       m.set(power, [...(m.get(power) ?? []), row])
     }
-    if (r.movement && r.explanations) {
+    if (r.movement) {
+      const written = explain(r.movement)
       for (const o of r.movement.outcomes) {
-        const ex: Explanation | undefined = r.explanations[o.unit.location.province]
+        const ex: Explanation | undefined = written?.get(o.unit.location.province) ?? r.explanations?.[o.unit.location.province]
         if (!ex) continue
         add(o.unit.power, { key: o.unit.location.province, title: ex.notation, verdict: ex.verdict, success: ex.success && !o.dislodgedBy, reasons: ex.reasons })
       }
