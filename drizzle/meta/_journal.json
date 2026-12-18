@@ -50,6 +50,13 @@
       "when": 1796582324150,
       "tag": "0006_time_limit",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797707972844,
+      "tag": "0007_curved_thena",
+      "breakpoints": true
     }
   ]
 }
