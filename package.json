@@ -15,6 +15,7 @@
     "map:layout": "tsx scripts/layout-map.ts"
   },
   "dependencies": {
+    "@sentry/nextjs": "^11.28.0",
     "@vercel/functions": "^3.11.0",
     "drizzle-orm": "^0.45.4",
     "next": "16.4.5",

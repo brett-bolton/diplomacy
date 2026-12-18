@@ -3,8 +3,12 @@ import { drizzle } from "drizzle-orm/pglite"
 import { migrate } from "drizzle-orm/pglite/migrator"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { setDbForTests, type Db } from "./db"
+import { GameError } from "./games"
 import { change, isSameOrigin } from "./http"
+import { reportError } from "./monitoring"
 import * as schema from "./schema"
+
+vi.mock("./monitoring", () => ({ reportError: vi.fn() }))
 
 const post = (headers: Record<string, string>) => new Request("https://game.example/api/games", { method: "POST", headers })
 
@@ -59,5 +63,31 @@ describe("too many requests", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
     expect((await call({ bucket: "http-test", max: 1, windowSeconds: 60 })).status).toBe(200)
     warn.mockRestore()
+  })
+})
+
+describe("reporting errors", () => {
+  const run = (fn: () => Promise<unknown>) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+    return change(post({}), fn, { bucket: "report-test", max: 1000, windowSeconds: 60 }).finally(() => log.mockRestore())
+  }
+
+  it("reports an unexpected failure and answers with a plain 500", async () => {
+    const boom = new Error("boom")
+    const res = await run(async () => {
+      throw boom
+    })
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: "Something went wrong. Try again." })
+    expect(reportError).toHaveBeenCalledWith(boom, "route")
+  })
+
+  it("does not report the app refusing a request", async () => {
+    vi.mocked(reportError).mockClear()
+    const res = await run(async () => {
+      throw new GameError(409, "This game is full.")
+    })
+    expect(res.status).toBe(409)
+    expect(reportError).not.toHaveBeenCalled()
   })
 })

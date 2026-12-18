@@ -4,6 +4,7 @@ import { cookies } from "next/headers"
 import { NextResponse } from "next/server"
 import { getDb } from "./db"
 import { GameError, type Credentials } from "./games"
+import { reportError } from "./monitoring"
 import { LIMITS, callerKey, hit, type Limit } from "./ratelimit"
 
 const ONE_YEAR = 60 * 60 * 24 * 365
@@ -76,6 +77,7 @@ export async function handle<T>(fn: () => Promise<T>): Promise<NextResponse> {
   } catch (e) {
     if (e instanceof GameError) return NextResponse.json({ error: e.message }, { status: e.status, headers: { "Cache-Control": "no-store" } })
     console.error(e)
+    reportError(e, "route")
     return NextResponse.json({ error: "Something went wrong. Try again." }, { status: 500, headers: { "Cache-Control": "no-store" } })
   }
 }
