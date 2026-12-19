@@ -2,7 +2,10 @@
 
 import { cookies } from "next/headers"
 import { NextResponse } from "next/server"
+import { getDb } from "./db"
 import { GameError, type Credentials } from "./games"
+import { reportError } from "./monitoring"
+import { LIMITS, callerKey, hit, type Limit } from "./ratelimit"
 
 const ONE_YEAR = 60 * 60 * 24 * 365
 
@@ -74,12 +77,38 @@ export async function handle<T>(fn: () => Promise<T>): Promise<NextResponse> {
   } catch (e) {
     if (e instanceof GameError) return NextResponse.json({ error: e.message }, { status: e.status, headers: { "Cache-Control": "no-store" } })
     console.error(e)
+    reportError(e, "route")
     return NextResponse.json({ error: "Something went wrong. Try again." }, { status: 500, headers: { "Cache-Control": "no-store" } })
   }
 }
 
-/** `handle` for a request that changes something: refused when it comes from another site. */
-export async function change<T>(req: Request, fn: () => Promise<T>): Promise<NextResponse> {
-  if (!isSameOrigin(req)) return NextResponse.json({ error: "This request came from another site, so it was refused." }, { status: 403, headers: { "Cache-Control": "no-store" } })
+const NO_STORE = { "Cache-Control": "no-store" }
+
+/**
+ * `handle` for a request that changes something: refused when it comes from
+ * another site, and when this caller has made too many requests of its kind.
+ */
+export async function change<T>(req: Request, fn: () => Promise<T>, limit: Limit = LIMITS.write): Promise<NextResponse> {
+  if (!isSameOrigin(req)) return NextResponse.json({ error: "This request came from another site, so it was refused." }, { status: 403, headers: NO_STORE })
+  const wait = await tooMany(req, limit)
+  if (wait !== null) {
+    return NextResponse.json({ error: "Too many requests in a short time. Wait a bit, then try again." }, { status: 429, headers: { ...NO_STORE, "Retry-After": String(wait) } })
+  }
   return handle(fn)
+}
+
+/**
+ * Seconds to wait if this caller is over `limit`, else null. A broken counter
+ * never blocks anyone, and `next dev` isn't limited: the end-to-end tests make
+ * far more games from one address than a real caller would.
+ */
+async function tooMany(req: Request, limit: Limit): Promise<number | null> {
+  if (process.env.NODE_ENV === "development") return null
+  try {
+    const { limited, retryAfter } = await hit(getDb(), limit, callerKey(req))
+    return limited ? retryAfter : null
+  } catch (e) {
+    console.warn("Rate limit check failed; letting the request through.", e)
+    return null
+  }
 }

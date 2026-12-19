@@ -101,6 +101,17 @@ export const phases = pgTable("phases", {
   boardSyncedAt: timestamp("board_synced_at", { withTimezone: true }),
 }).enableRLS()
 
+/**
+ * Request counters for rate limiting: one row per bucket, caller and time
+ * window. `key` holds a hash of the caller's address, never the address itself.
+ * Rows are deleted once their window is over.
+ */
+export const rateLimits = pgTable("rate_limits", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull().default(0),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+}).enableRLS()
+
 export const orderSets = pgTable(
   "order_sets",
   {

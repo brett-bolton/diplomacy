@@ -19,6 +19,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+      # A real production build, with no database: pages must not need one to build.
+      - run: npm run build
       - name: Tests
         run: npm test
         env:
